@@ -16,8 +16,10 @@ export function period(from: unknown, to: unknown, max = 92) { const a = date(fr
 const revision = (n: unknown) => { if (!Number.isSafeInteger(n) || (n as number) < 0) return fail('版本无效'); return n as number; };
 interface Slot { id: string; weekday: number; start: string; end: string }
 export interface PlanData { from: string; to: string; title: string; teacherUid: number; location: string; color: string; status: 'active' | 'draft' | 'paused'; slots: Slot[]; remark: string; makeupFor: string }
-export interface Plan { batchId?: string; _id: string; domainId: string; version: number; revisions: PlanData[]; fingerprint?: string; updatedBy: number; updatedAt: Date }
-interface Row { uid: number; status: string; remark: string }
+export interface Plan { batchId?: string; _id: string; domainId: string; version: number; revisions: PlanData[]; fingerprint?: string; updatedBy: number; updatedAt: Date; archivedAt?: Date; archivedFrom?: string; deletedAt?: Date }
+export type Expectation='expected'|'long-leave';
+interface Row { uid: number; status: string; remark: string; expectation?:Expectation }
+interface Roster { _id:string;version:number;entries:{uid:number;changes:{from:string;expectation:Expectation}[]}[];updatedAt:Date;updatedBy:number }
 export interface Lesson { id: string; planId: string; domainId: string; originalDate: string; date: string; start: string; end: string; title: string; teacherUid: number; location: string; color: string; status: 'planned' | 'draft' | 'cancelled' | 'completed'; version: string; makeupFor: string; courseId?: string }
 interface Adjustment { _id: string; domainId: string; lesson: Lesson; version: number }
 export interface Actual { _id: string; domainId: string; date: string; start: string; end: string; title: string; teacherUid: number; location: string; content: string; remark: string; examId: string; attendance: Row[]; lessonId?: string; planned?: Lesson; version: number; updatedBy: number; updatedAt: Date; requestHash?: string }
@@ -26,6 +28,27 @@ export class TeachingPlanner {
  get plans() { return this.db.collection<Plan>('sms_teaching_plans'); }
  get records() { return this.db.collection<Actual>('sms_teaching_records'); }
  get adjustments() { return this.db.collection<Adjustment>('sms_teaching_adjustments'); }
+ get rosters(){return this.db.collection<Roster>('sms_teaching_rosters');}
+ async rosterAt(domainId:string,day:string){const roster=await this.rosters.findOne({_id:domainId});return {version:roster?.version??0,states:new Map((roster?.entries??[]).map(e=>[e.uid,e.changes.filter(c=>c.from<=day).at(-1)?.expectation??'expected']))};}
+ async courseRoster(actor:number,domainId:string,day:unknown){
+  const ctx=await this.context(actor,domainId);domainId=ctx.domain._id;await this.students.requireAction(actor,'courses.read',[domainId]);
+  if(!await this.students.authorization.can(actor,'courses.create',[domainId])&&!await this.students.authorization.can(actor,'courses.update',[domainId]))fail('没有课程登记权限',403);
+  const effectiveFrom=date(day),detail=await this.org.classDetail(actor,domainId),roster=await this.rosterAt(domainId,effectiveFrom);
+  return {version:roster.version,effectiveFrom,entries:detail.students.filter(s=>s.hydroUid).map(s=>({uid:s.hydroUid!,name:s.name,expectation:roster.states.get(s.hydroUid!)??'expected'}))};
+ }
+ async saveRoster(actor:number,domainId:string,value:unknown){
+  const b=object(value);this.org.fields(b,['version','effectiveFrom','entries']);const version=revision(b.version),effectiveFrom=date(b.effectiveFrom);
+  return this.org.locked('__sms_teaching__',async verify=>{
+   const ctx=await this.context(actor,domainId);domainId=ctx.domain._id;await this.students.requireAction(actor,'courses.update',[domainId]);await this.students.requireAction(actor,'courses.read',[domainId]);
+   const detail=await this.org.classDetail(actor,domainId),allowed=new Set(detail.students.map(s=>s.hydroUid)),old=await this.rosters.findOne({_id:domainId});if((old?.version??0)!==version)fail('班级应到安排已更新，请重新载入',409);
+   if(!Array.isArray(b.entries)||!b.entries.length||b.entries.length>1000)fail('应到安排无效');const seen=new Set<number>(),entries=structuredClone(old?.entries??[]);
+   for(const value of b.entries as unknown[]){const row=object(value);this.org.fields(row,['uid','expectation']);const uid=positiveInt(row.uid);if(!allowed.has(uid)||seen.has(uid))fail('名单重复或学生不属于本班');seen.add(uid);if(!['expected','long-leave'].includes(String(row.expectation)))fail('应到安排无效');let entry=entries.find(e=>e.uid===uid);if(!entry){entry={uid,changes:[]};entries.push(entry);}entry.changes=entry.changes.filter(c=>c.from!==effectiveFrom).concat({from:effectiveFrom,expectation:row.expectation as Expectation}).sort((a,b)=>a.from.localeCompare(b.from));}
+   await verify();await this.students.requireAction(actor,'courses.update',[domainId]);
+   const next:Roster={_id:domainId,version:version+1,entries,updatedAt:new Date(),updatedBy:actor};
+   await this.students.mutation(actor,'courses.roster-state',domainId,['uid','expectation','effectiveFrom'],async()=>{if(old){const result=await this.rosters.replaceOne({_id:domainId,version},next);if(!result.matchedCount)fail('班级应到安排已更新，请重新载入',409);}else await this.rosters.insertOne(next);});
+   return {saved:true,version:next.version};
+  });
+ }
  async init() {
   await this.plans.createIndex({ batchId: 1 });await this.plans.createIndex({ domainId: 1 }); await this.records.createIndex({ domainId: 1, date: -1 });
   await this.records.createIndex({ domainId: 1, lessonId: 1 }, { unique: true, partialFilterExpression: { lessonId: { $type: 'string' } } });
@@ -54,16 +77,17 @@ export class TeachingPlanner {
  async teacher(domainId: string, value: unknown) { const uid = positiveInt(value, '教师 UID'); if (!(await this.org.metadata(domainId))?.teacherUids.includes(uid) || !await this.org.joined(domainId, uid)) fail('请选择本班当前任课教师'); return uid; }
  async classes(actor: number) { const classes = await this.org.domainList(actor); return Promise.all(classes.map(async c => { const ctx = await this.context(actor, c._id); return { id: c._id, name: c.name || c._id, canTeach:await this.students.authorization.can(actor,'courses.create',[c._id])||await this.students.authorization.can(actor,'courses.update',[c._id]) }; })); }
  build(p: Plan, from: string, to: string): Lesson[] {
+  if (p.deletedAt) return [];
   const out: Lesson[] = [];
   for (let t = Date.parse(from); t <= Date.parse(to); t += 86400000) {
-   const day = new Date(t).toISOString().slice(0, 10), r = p.revisions.filter(r => r.from <= day).at(-1); if (!r || day > r.to) continue;
+   const day = new Date(t).toISOString().slice(0, 10), r = p.revisions.filter(r => r.from <= day).at(-1); if (!r || day > r.to || p.archivedAt && day >= p.archivedFrom!) continue;
    for (const slot of r.slots.filter(s => s.weekday === (new Date(t).getUTCDay() || 7))) out.push({ id: `${p._id}:${slot.id}@${day}`, planId: p._id, domainId: p.domainId, originalDate: day, date: day, start: slot.start, end: slot.end, title: r.title, teacherUid: r.teacherUid, location: r.location, color: r.color, status: r.status === 'active' ? 'planned' : r.status === 'draft' ? 'draft' : 'cancelled', version: digest([p._id, p.version, slot.id, day]), makeupFor: r.makeupFor });
   } return out;
  }
  async instances(domainId: string | null, from: string, to: string) {
   const filter = domainId ? { domainId } : {}, plans = await this.publishedPlans(filter), overrides = await this.adjustments.find(filter).toArray();
   const map = new Map(plans.flatMap(p => this.build(p, from, to)).map(l => [l.id, l]));
-  for (const a of overrides) { if (a.lesson.date >= from && a.lesson.date <= to) map.set(a._id, { ...a.lesson, version: digest([a._id, a.version, a.lesson, plans.find(p => p._id === a.lesson.planId)?.version]) }); else map.delete(a._id); }
+  for (const a of overrides) { const plan=plans.find(p=>p._id===a.lesson.planId);if(!plan || plan.archivedAt && a.lesson.date>=plan.archivedFrom!) {map.delete(a._id);continue;}if (a.lesson.date >= from && a.lesson.date <= to) map.set(a._id, { ...a.lesson, version: digest([a._id, a.version, a.lesson, plan.version]) }); else map.delete(a._id); }
   const records = await this.records.find(filter).toArray();
   for (const c of records) if (c.planned) { map.delete(c.lessonId!); if (c.planned.date >= from && c.planned.date <= to) map.set(c.lessonId!, { ...c.planned, status: 'completed', courseId: c._id, version: digest([c._id, c.version, c.planned]) }); }
   return [...map.values()].sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
@@ -91,7 +115,7 @@ export class TeachingPlanner {
  }
  async publishedPlans(filter: Record<string,unknown> = {}) {
   const committed = await this.db.collection('sms_schedule_batches').find({status:'committed'},{projection:{_id:1}}).toArray();
-  return this.plans.find({$and:[filter,{$or:[{batchId:{$exists:false}},{batchId:{$in:committed.map(j=>String(j._id))}}]}]}).toArray();
+  return this.plans.find({$and:[filter,{deletedAt:{$exists:false}},{$or:[{batchId:{$exists:false}},{batchId:{$in:committed.map(j=>String(j._id))}}]}]}).toArray();
  }
  async normalizePlan(actor:number,domainId:string,b:Record<string,unknown>,old?:Plan|null) {
   const ctx=await this.context(actor,domainId);domainId=ctx.domain._id;await this.students.requireAction(actor,old?'schedules.update':'schedules.create',[domainId]);await this.students.requireAction(actor,'schedules.read',[domainId]);if(ctx.meta?.status==='archived')fail('归档班级不能排课');
@@ -112,6 +136,8 @@ export class TeachingPlanner {
    const ctx = await this.context(actor, domainId); domainId = ctx.domain._id; await this.students.requireAction(actor,b.id?'schedules.update':'schedules.create',[domainId]); if (ctx.meta?.status === 'archived') fail('归档班级不能排课');
    const requestId = text(b.requestId, 80, '请求标识'); if (!/^[\w-]{8,80}$/.test(requestId)) fail('请求标识无效');
    const id = b.id ? text(b.id, 160, '排课 ID') : `plan:${domainId}:${requestId}`, old = (await this.publishedPlans({ _id: id, domainId }))[0];
+   if(await this.plans.findOne({_id:id,domainId,deletedAt:{$exists:true}}))fail('排课已删除，请刷新或重新创建',409);
+   if(old?.archivedAt)fail('请先恢复已归档的排课计划',409);
    const inputHash = digest({ ...b, preview: undefined, previewToken: undefined });
    if (!b.id && old) { if (old.fingerprint !== inputHash) fail('请求标识已使用', 409); return { saved: true, id }; }
    if (b.id && !old) return fail('排课不存在', 404); if ((old?.version ?? 0) !== revision(b.version)) fail('排课已更新，请刷新', 409);
@@ -128,8 +154,36 @@ export class TeachingPlanner {
    return { saved:true,id };
   });
  }
+ async managePlan(actor:number,domainId:string,value:unknown){
+  const b=object(value);this.org.fields(b,['id','version','action']);
+  if(!['archive','restore','delete'].includes(String(b.action)))fail('排课操作无效');
+  const id=text(b.id,160,'排课 ID'),version=revision(b.version);
+  return this.org.locked('__sms_teaching__',async verify=>{
+   const ctx=await this.context(actor,domainId);domainId=ctx.domain._id;
+   await this.students.requireAction(actor,'schedules.update',[domainId]);await this.students.requireAction(actor,'schedules.read',[domainId]);
+   const old=(await this.publishedPlans({_id:id,domainId}))[0];if(!old)fail('排课不存在或已删除',404);if(old.version!==version)fail('排课已更新，请刷新后重试',409);
+   const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+   if(b.action==='restore'){
+    if(!old.archivedAt)fail('该排课未归档',409);if(ctx.meta?.status==='archived')fail('请先恢复已归档的班级');
+    const candidate={...old,version:old.version+1,archivedAt:undefined,archivedFrom:undefined};
+    const end=old.revisions.at(-1)!.to,frozen=new Set((await this.records.find({domainId,lessonId:{$exists:true}}).toArray()).map(r=>r.lessonId));
+    const pending=new Map((end>=today?this.build(candidate,today,end):[]).map(l=>[l.id,l]));
+    for(const a of await this.adjustments.find({domainId,'lesson.planId':id}).toArray()){
+     pending.delete(a._id);if(a.lesson.date>=today)pending.set(a._id,a.lesson);
+    }
+    const lessons=[...pending.values()].filter(l=>!frozen.has(l.id));
+    for(const uid of new Set(lessons.filter(l=>l.status==='planned').map(l=>l.teacherUid)))await this.teacher(domainId,uid);
+    await this.conflicts(lessons,id);
+   }else if(b.action==='archive'&&old.archivedAt)fail('该排课已归档',409);
+   await verify();await this.students.requireAction(actor,'schedules.update',[domainId]);
+   await this.students.mutation(actor,`schedules.${b.action}`,id,['status'],async()=>{
+    const result=await this.plans.updateOne({_id:id,domainId,version,deletedAt:{$exists:false}},{$set:{updatedAt:new Date(),updatedBy:actor,...b.action==='delete'?{deletedAt:new Date()}:b.action==='archive'?{archivedAt:new Date(),archivedFrom:today}:{}},$inc:{version:1},...b.action==='restore'?{$unset:{archivedAt:'',archivedFrom:''}}:{}});
+    if(!result.matchedCount)fail('排课已更新，请刷新后重试',409);
+   });return {saved:true};
+  });
+ }
  async saveCourse(actor: number,domainId: string,value: unknown) {
-  const b=object(value);this.org.fields(b,['id','version','requestId','date','start','end','title','teacherUid','location','content','remark','examId','attendance','lessonId','lessonVersion']);
+  const b=object(value);this.org.fields(b,['id','version','requestId','date','start','end','title','teacherUid','location','content','remark','examId','attendance','lessonId','lessonVersion','rosterVersion']);
   return this.org.locked('__sms_teaching__',async verify=>{
    const ctx=await this.context(actor,domainId);domainId=ctx.domain._id;await this.students.requireAction(actor,b.id?'courses.update':'courses.create',[domainId]);await this.students.requireAction(actor,'courses.read',[domainId]);
    const request=text(b.requestId,80,'请求标识');if(!/^[\w-]{8,80}$/.test(request))fail('请求标识无效');
@@ -147,8 +201,10 @@ export class TeachingPlanner {
    const teacherUid=old?.teacherUid===b.teacherUid?positiveInt(b.teacherUid,'教师 UID'):await this.teacher(domainId,b.teacherUid),detail=await this.org.classDetail(actor,domainId),allowed=new Set([...detail.students.map(s=>s.hydroUid),...(old?.attendance.map(a=>a.uid)??[])]);
    if(!Array.isArray(b.attendance)||b.attendance.length>1000)return fail('考勤名单无效');
    const external=await this.students.authorization.can(actor,'courses.roster',[domainId]);if(external){const policy=await this.students.studentPolicy(actor),filter=readFilter(policy,actor);const extra=await this.students.students.find(filter,{projection:{hydroUid:1}}).toArray();extra.forEach(s=>{if(s.hydroUid)allowed.add(s.hydroUid);});}
-   const seen=new Set<number>(),attendance=b.attendance.map(v=>{const a=object(v);this.org.fields(a,['uid','status','remark']);const uid=positiveInt(a.uid);if(seen.has(uid)||!allowed.has(uid))fail('名单重复或学生不属于本班');seen.add(uid);const status=text(a.status,10,'考勤');if(!ATTENDANCE.includes(status))fail('考勤状态无效');return {uid,status,remark:text(a.remark??'',500,'考勤备注')};});
-   if(old?.attendance.some(a=>a.status&&!seen.has(a.uid)))fail('不能遗漏已有考勤记录');
+   const roster=await this.rosterAt(domainId,dateValue);if(!old&&b.rosterVersion!==undefined&&b.rosterVersion!==roster.version)fail('班级应到安排已更新，请重新载入名单',409);
+   const seen=new Set<number>(),attendance=b.attendance.map(v=>{const a=object(v);this.org.fields(a,['uid','status','remark','expectation']);const uid=positiveInt(a.uid);if(seen.has(uid)||!allowed.has(uid))fail('名单重复或学生不属于本班');seen.add(uid);const previous=old?.attendance.find(r=>r.uid===uid),expectation=previous?(previous.expectation??'expected'):(roster.states.get(uid)??'expected');if(a.expectation!==undefined&&a.expectation!==expectation)fail('应到安排已变化，请重新载入课程名单',409);const status=text(a.status,10,'考勤');if(!ATTENDANCE.includes(status))fail('考勤状态无效');if(expectation==='long-leave'&&status)fail('长期请假学生不登记到课、请假或旷课状态');return {uid,status,remark:text(a.remark??'',500,'考勤备注'),...expectation==='long-leave'?{expectation}:{}};});
+   if(old?.attendance.some(a=>(a.status||a.expectation==='long-leave')&&!seen.has(a.uid)))fail('不能遗漏已有考勤记录');
+   if(!old)for(const student of detail.students)if(student.hydroUid&&!seen.has(student.hydroUid)&&roster.states.get(student.hydroUid)==='long-leave')attendance.push({uid:student.hydroUid,status:'',remark:'',expectation:'long-leave'});
    const examId=text(b.examId??'',24,'模拟赛');if(examId){if(!ObjectId.isValid(examId))fail('模拟赛 ID 无效');const associated=this.examCatalog&&await this.examCatalog.exams.findOne({contestId:examId,classIds:domainId,archived:false});if(associated)await this.examCatalog!.model(actor,associated.domainId,examId);else if(!await this.db.collection('document').findOne({domainId,docType:30,docId:new ObjectId(examId)}))fail('关联模拟赛不属于当前班级');}
    const row: Actual={_id:id,domainId,date:dateValue,start,end,title,teacherUid,location:text(b.location??'',160,'地点'),content:text(b.content??'',10000,'教学内容'),remark:text(b.remark??'',2000,'课程备注'),examId,attendance,...lesson?{lessonId,planned:old?.planned??lesson}:{},version:(old?.version??0)+1,updatedAt:new Date(),updatedBy:actor,requestHash:digest(b)};
    await verify();await this.students.requireAction(actor,old?'courses.update':'courses.create',[domainId]);await this.students.mutation(actor,'courses.record',id,['date','title','teacherUid','content','attendance','examId'],async()=>{if(old){const r=await this.records.replaceOne({_id:id,version:old.version},row);if(!r.matchedCount)fail('课程已更新',409);}else await this.records.insertOne(row);});

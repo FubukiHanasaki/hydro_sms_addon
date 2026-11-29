@@ -2,15 +2,17 @@
 const { parentPort, workerData } = require('node:worker_threads');
 const XLSX = require('xlsx');
 const { parse } = require('csv-parse/sync');
+const headerScore=row=>row.filter(Boolean).length<2?(/^(?:学生|学员)?(?:姓名|用户名|hydro\s*uid|uid|username|name)(?:\s*[（(].*[）)])?$/i.test(String(row.find(Boolean)||'').trim())?2:0):row.reduce((n,v)=>n+(/uid|姓名|名字|用户名|name/i.test(String(v))?2:0)+(/考勤|出勤|到课|签到|attendance|status/i.test(String(v))?2:0),0);
 try {
   const bytes = Buffer.from(workerData.bytes), ext = workerData.ext;
   let sheets = ['CSV'], table, errors = {};
   if (ext === 'csv') {
     let value;
-    try { value = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    try { value = new TextDecoder(workerData.attendance && bytes[0]===255 && bytes[1]===254?'utf-16le':workerData.attendance && bytes[0]===254 && bytes[1]===255?'utf-16be':'utf-8', { fatal: true }).decode(bytes); }
     catch { value = new TextDecoder('gb18030', { fatal: true }).decode(bytes); }
-    const records = parse(value, { bom: true, skip_empty_lines: false, relax_column_count: true, max_record_size: 16000, to: 1002 });
-    if (records.length > 1001) throw Error('每次最多导入 1000 行，请拆分文件');
+    const delimiter=workerData.attendance?['，',',',';','\t'].map(d=>({d,n:value.split(/\r?\n/).slice(0,20).filter(l=>l.includes(d)).length})).sort((a,b)=>b.n-a.n)[0].d:',';
+    const records = parse(value, { delimiter,bom: true, skip_empty_lines: false, relax_column_count: true, max_record_size: 16000, to: workerData.attendance?1022:1002 });
+    if (records.length > (workerData.attendance?1021:1001)) throw Error('每次最多导入 1000 行，请拆分文件');
     table = records;
   } else {
     // Bound decompression before passing ZIP contents to the workbook reader.
@@ -32,15 +34,22 @@ try {
         pos += 46 + bytes.readUInt16LE(pos + 28) + bytes.readUInt16LE(pos + 30) + bytes.readUInt16LE(pos + 32);
       }
     }
-    const book = XLSX.read(bytes, { type: 'buffer', cellDates: false, cellNF: true, cellFormula: true, sheetRows: 1002, bookVBA: false });
+    const book = XLSX.read(bytes, { type: 'buffer', cellDates: false, cellNF: true, cellFormula: true, sheetRows: workerData.attendance?1022:1002, bookVBA: false });
     sheets = book.SheetNames;
     if (!sheets.length || sheets.length > 50) throw Error('工作表数量无效（最多 50 张）');
-    const selected = workerData.sheet || sheets[0];
+    let selected = workerData.sheet || sheets[0];
+    if(workerData.attendance&&!workerData.sheet){
+      let best=0;
+      for(const name of sheets){const candidate=book.Sheets[name];if(!candidate['!ref'])continue;
+        const range=XLSX.utils.decode_range(candidate['!ref']);
+        for(let r=0;r<=Math.min(range.e.r,19);r++){const row=[];for(let c=0;c<=Math.min(range.e.c,49);c++)row.push(candidate[XLSX.utils.encode_cell({r,c})]?.v||'');const score=headerScore(row);if(score>best){best=score;selected=name;}}
+      }
+    }
     if (!sheets.includes(selected)) throw Error('工作表不存在');
     const sheet = book.Sheets[selected];
     if (!sheet['!ref']) throw Error('工作表为空');
     const range = XLSX.utils.decode_range(sheet['!fullref'] || sheet['!ref']);
-    if (range.e.r > 1000 || range.e.c > 49) throw Error('每张表最多 1000 行资料、50 列，请清理多余行列');
+    if (range.e.r > (workerData.attendance?1020:1000) || range.e.c > 49) throw Error('每张表最多 1000 行资料、50 列，请清理多余行列');
     table = [];
     for (let r = 0; r <= range.e.r; r++) {
       const row = [];
@@ -62,9 +71,15 @@ try {
     workerData.sheet = selected;
   }
   if (!table?.length || table[0].length > 50 || table.some(r => r.length > 50)) throw Error('表格为空或超过 50 列');
-  const headers = table[0].map(v => String(v).replace(/^\uFEFF/,'').trim());
-  if (headers.some(h => h.length > 100) || errors[1]?.length) throw Error('表头格式无效，第一行必须为字段名称');
-  const rows = table.slice(1).map((values, n) => ({ row: n + 2, values: values.map(v => String(v).trim()), errors: errors[n + 2] || [] })).filter(r => r.values.some(Boolean) || r.errors.length);
+  let header=0;
+  if(workerData.attendance){
+    const scores=table.slice(0,20).map(headerScore);
+    const best=Math.max(...scores);header=best>=2?scores.indexOf(best):Math.max(0,table.findIndex(row=>row.filter(Boolean).length>1));
+  }
+  const headers = table[header].map(v => String(v).replace(/^\uFEFF/,'').trim());
+  if (headers.some(h => h.length > 100) || errors[header+1]?.length) throw Error('表头格式无效，请检查字段名称');
+  const rows = table.slice(header+1).map((values, n) => ({ row: n + header + 2, values: values.map(v => String(v).trim()), errors: errors[n + header + 2] || [] })).filter(r => r.values.some(Boolean) || r.errors.length);
+  if(rows.length>1000)throw Error('每次最多导入 1000 行，请拆分文件');
   if (!rows.length) throw Error('没有学生资料行');
   parentPort.postMessage({ sheets, sheet: workerData.sheet || 'CSV', headers, rows });
 } catch (e) { parentPort.postMessage({ error: e.message || '无法读取文件' }); }

@@ -11,13 +11,14 @@ import { StudentImportService } from './src/student-import';
 import { BulkService } from './src/bulk';
 import { TeacherService } from './src/teachers';
 import { TeachingService } from './src/teaching';
+import { AttendanceImportService } from './src/attendance-import';
 import { RatingService } from './src/rating';
 import { hydroContestGateway, installRating } from './src/rating-hydro';
 import { AccountManagement } from './src/account-management';
 import { disableNativeDomainManagement } from './src/native-domains';
 import { OrganizationService, MAX_BULLETIN_LENGTH } from './src/organization';
 import { DomainMaterials } from './src/domain-materials';
-import { text } from './src/validation';
+import { object, text } from './src/validation';
 import { Context, Handler, PRIV, ForbiddenError, UserModel, DomainModel, TokenModel, Types, PERM, StorageModel } from 'hydrooj';
 import { HydroAccounts } from './src/accounts';
 import { StudentService } from './src/service';
@@ -63,6 +64,7 @@ export async function apply(ctx: Context) {
   await studentImport.init();
   installRating(ctx, rating, organization);
   const teaching = new TeachingService(ctx.db.db, service, organization, rating, exams);
+  const attendanceImports = new AttendanceImportService(ctx.db.db, service, organization, teaching);
   await teaching.init();
   const academic = new AcademicService(ctx.db.db,service,organization,teaching);
   const scheduleBatches = new ScheduleBatchService(ctx.db.db, service, organization, teaching);
@@ -363,12 +365,21 @@ export async function apply(ctx: Context) {
     async post() { await this.run(() => teaching.saveCourse(this.user._id, this.context.params.id, this.body())); }
   }
   class SmsScheduleSaveHandler extends SmsApiHandler {
-    async post() { await this.run(() => teaching.savePlan(this.user._id, this.context.params.id, this.body())); }
+    async post() { await this.run(() => { const body=object(this.body()); return body.action ? teaching.managePlan(this.user._id, this.context.params.id, body) : teaching.savePlan(this.user._id, this.context.params.id, body); }); }
   }
   class SmsLessonSaveHandler extends SmsApiHandler {
     async post() { await this.run(() => teaching.changeLesson(this.user._id, this.context.params.id, this.context.params.lessonId, this.body())); }
   }
   ctx.Route('sms_api_teaching', '/sms/api/classes/:id/teaching', SmsTeachingHandler);
+  class SmsAttendanceImportHandler extends SmsApiHandler {
+    async post() { await this.run(() => attendanceImports.preview(this.user._id, this.context.params.id, this.body())); }
+  }
+  ctx.Route('sms_api_attendance_import', '/sms/api/classes/:id/attendance-import', SmsAttendanceImportHandler);
+  class SmsAttendanceRosterHandler extends SmsApiHandler {
+    async get(){await this.run(()=>teaching.courseRoster(this.user._id,this.context.params.id,this.context.query.date));}
+    async post(){await this.run(()=>teaching.saveRoster(this.user._id,this.context.params.id,this.body()));}
+  }
+  ctx.Route('sms_api_attendance_roster','/sms/api/classes/:id/attendance-roster',SmsAttendanceRosterHandler);
   ctx.Route('sms_api_courses_save', '/sms/api/classes/:id/courses', SmsCourseSaveHandler);
   ctx.Route('sms_api_schedules_save', '/sms/api/classes/:id/schedules', SmsScheduleSaveHandler);
   ctx.Route('sms_api_lessons_save', '/sms/api/classes/:id/lessons/:lessonId', SmsLessonSaveHandler);
