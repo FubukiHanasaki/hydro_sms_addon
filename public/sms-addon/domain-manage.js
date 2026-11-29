@@ -41,8 +41,9 @@
   async function view(name) {
     if (!identity || revoked) return;
     const members = name === 'members';
+    $('sms-domain-page-title').textContent = members ? '成员管理' : '域资料';
     $('sms-domain-profile-panel').hidden = members; $('sms-domain-members-panel').hidden = !members;
-    document.querySelectorAll('[data-domain-view]').forEach(link=>{if(link.dataset.domainView===name)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+    document.querySelectorAll('[data-domain-view]').forEach(link=>{const active=link.dataset.domainView===name;link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
     if (members && !membersReady) { membersReady = true; try { await globalThis.SmsDomainMembers(identity); } catch (error) { membersReady = false; notice(error.message); } }
   }
   const requestedTab = () => location.hash === '#members' ? 'members' : location.hash === '#profile' ? 'profile' : current && !current.canEdit && !current.canEditBulletin && allowed('classes.members') ? 'members' : 'profile';

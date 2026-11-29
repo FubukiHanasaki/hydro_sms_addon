@@ -1,10 +1,11 @@
 {% if smsWorkspace %}
-<section class="section visible sms-domain-workspace">
-  <div class="section__header"><h1 class="section__title">管理域 · {{ smsWorkspace.name }}</h1><div class="section__tools"><a href="{{ smsWorkspace.home }}" class="link">进入子域 ↗</a></div></div>
-  <nav class="section__body sms-domain-workspace-nav" aria-label="子域业务管理">
-    <a href="{{ smsWorkspace.url }}#profile" id="sms-domain-tab-profile" data-domain-view="profile">域资料</a>
-    <a href="{{ smsWorkspace.url }}#members" id="sms-domain-tab-members" data-domain-view="members">成员管理</a>
-    {% for item in smsWorkspace.tabs %}<a href="{{ item.url }}" data-domain-view="{{ item.tab }}">{{ item.label }}</a>{% endfor %}
-  </nav>
+<section class="section side visible sms-domain-workspace">
+  <div class="section__header"><h1 id="sms-domain-name" class="section__title">{{ smsWorkspace.name }}</h1></div>
+  <div class="section__body"><dl class="sms-domain-info"><dt>子域 ID</dt><dd>{{ smsWorkspace.id }}</dd><dt>任课教师</dt><dd id="sms-domain-teachers">{{ smsWorkspace.teachers }}</dd><dt>成员</dt><dd id="sms-domain-count">{% if smsWorkspace.memberCount !== undefined %}{{ smsWorkspace.memberCount }} 人{% else %}—{% endif %}</dd></dl><a href="{{ smsWorkspace.home }}" class="link sms-domain-home">进入子域 ↗</a></div>
+  <nav aria-label="子域业务管理"><ol class="menu">
+    <li class="menu__item"><a class="menu__link" href="{{ smsWorkspace.url }}#profile" id="sms-domain-tab-profile" data-domain-view="profile"><span class="icon icon-edit" aria-hidden="true"></span> 域资料</a></li>
+    <li class="menu__item"><a class="menu__link" href="{{ smsWorkspace.url }}#members" id="sms-domain-tab-members" data-domain-view="members"><span class="icon icon-user--multiple" aria-hidden="true"></span> 成员管理</a></li>
+    {% for item in smsWorkspace.tabs %}<li class="menu__item"><a class="menu__link" href="{{ item.url }}" data-domain-view="{{ item.tab }}"><span class="icon icon-{{ item.icon }}" aria-hidden="true"></span> {{ item.label }}</a></li>{% endfor %}
+  </ol></nav>
 </section>
 {% endif %}

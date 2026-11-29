@@ -1,11 +1,11 @@
 {% extends "layout/basic.html" %}
 {% block content %}
-<link rel="stylesheet" href="/sms-addon/panel.css?build=management-layout-compact-20261129">
-<link rel="stylesheet" href="/sms-addon/domain-manage.css?build=management-layout-compact-20261129">
+<link rel="stylesheet" href="/sms-addon/panel.css?build=domain-sidebar-v2-20261129">
+<link rel="stylesheet" href="/sms-addon/domain-manage.css?build=domain-sidebar-v2-20261129">
 <div id="sms-app" class="row sms-shell sms-domain-manage" data-manage-domain="{{ smsManageDomain }}" data-me="{{ smsMe }}" data-api="{{ smsApi }}" data-classes="{{ smsClasses }}" data-domains="{{ smsDomains }}" data-users="{{ smsUsers }}">
   <main class="medium-9 columns sms-main">
-    {% include "partials/sms_domain_workspace.html" %}
     <section class="section visible">
+      <div class="section__header"><h1 id="sms-domain-page-title" class="section__title">域资料</h1></div>
       <div class="section__body sms-domain-notices"><p id="sms-domain-notice" role="alert" hidden></p><p id="sms-domain-status" role="status" aria-live="polite">加载中…</p></div>
       <div id="sms-domain-profile-panel" role="tabpanel" aria-labelledby="sms-domain-tab-profile">
         <form id="sms-domain-profile-form">
@@ -45,11 +45,11 @@
     </section>
   </main>
   <aside class="medium-3 columns sms-sidebar" aria-label="当前子域">
-    <section class="section side visible"><div class="section__header"><h2 id="sms-domain-name" class="section__title">{{ handler.domain.name }}</h2></div><div class="section__body"><dl class="sms-domain-info"><dt>子域 ID</dt><dd>{{ smsManageDomain }}</dd><dt>任课教师</dt><dd id="sms-domain-teachers">—</dd><dt>成员</dt><dd id="sms-domain-count">—</dd></dl></div><ol class="menu"><li class="menu__item"><a class="menu__link" href="{{ url('sms_panel') }}#organization"><span class="icon icon-web" aria-hidden="true"></span> 班级与子域</a></li><li class="menu__item"><a class="menu__link" href="/sms?manageDomain={{ smsManageDomain|urlencode }}#exams"><span class="icon icon-award" aria-hidden="true"></span> 模拟赛管理</a></li></ol></section>
+    {% include "partials/sms_domain_workspace.html" %}
   </aside>
 </div>
 <script src="/sms-addon/exports.js?v=20261022-quiet-exports" defer></script>
-<script src="/sms-addon/organization.js?build=management-layout-compact-20261129" defer></script>
+<script src="/sms-addon/organization.js?build=domain-sidebar-v2-20261129" defer></script>
 <script src="/sms-addon/bulletin-editor.js?build=polish-20261117" defer></script>
-<script src="/sms-addon/domain-manage.js?build=fixed-domain-20261129" defer></script>
+<script src="/sms-addon/domain-manage.js?build=domain-sidebar-v2-20261129" defer></script>
 {% endblock %}

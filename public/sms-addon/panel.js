@@ -302,7 +302,7 @@
     const required={exams:'exams.read',accounts:'accounts.read',academic:'reports.read',audit:'audit.read'};if(tab==='permissions'&&!state.me.admin||required[tab]&&!state.me.capabilities[required[tab]]){notice('没有此功能的访问权限',true);return;}
     if(!fromHistory&&!SmsUI.navigate(tab))return;
     globalThis.SmsRefreshIdentity?.();
-    state.tab = tab; notice('');document.querySelectorAll('[data-domain-view]').forEach(link=>{if(link.dataset.domainView===tab)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+    state.tab = tab; notice('');document.querySelectorAll('[data-domain-view]').forEach(link=>{const active=link.dataset.domainView===tab;link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
     for (const name of ['students', 'permissions', 'audit', 'organization', 'exams', 'accounts', 'rating', 'courses', 'schedules', 'teachers', 'academic']) $(`sms-${name}-section`).hidden = name !== tab;
     document.querySelectorAll('.sms-nav').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab));
     try { if (tab === 'exams' || tab === 'organization' || tab === 'accounts' || tab === 'rating' || tab === 'courses' || tab === 'schedules' || tab === 'teachers' || tab === 'academic') { app.dispatchEvent(new CustomEvent('sms:tab', { detail: { tab, me: state.me } })); return; } if (tab === 'permissions') {app.dispatchEvent(new CustomEvent('sms:tab',{detail:{tab,me:state.me}}));await loadPolicy();} else if (tab === 'audit') await loadAudit(); else { await loadFilterOptions(); await loadStudents(); } }

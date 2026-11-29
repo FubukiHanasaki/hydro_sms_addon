@@ -1,10 +1,9 @@
 {% extends "layout/basic.html" %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/contest-visibility.css?v=20261122">
-<link rel="stylesheet" href="/sms-addon/panel.css?build=management-layout-compact-20261129">
+<link rel="stylesheet" href="/sms-addon/panel.css?build=domain-sidebar-v2-20261129">
 <div id="sms-app" class="sms-shell row" data-scope-domain="{{ smsWorkspace.id }}" data-scope-tabs="{% for item in smsWorkspace.tabs %}{{ item.tab }} {% endfor %}" data-exams="{{ smsExams }}" data-home-domains="{{ url('home_domain') }}" data-api="{{ smsApi }}" data-me="{{ smsMe }}" data-permissions="{{ smsPermissions }}" data-audit="{{ smsAudit }}" data-users="{{ smsUsers }}" data-filters="{{ smsFilters }}" data-domains="{{ smsDomains }}" data-classes="{{ smsClasses }}" data-accounts="{{ smsAccounts }}" data-rating="{{ smsRating }}" data-rating-history="{{ smsRatingHistory }}" data-rating-import="{{ smsRatingImport }}" data-rating-contests="{{ smsRatingContests }}">
   <div class="medium-9 columns sms-main">
-    {% include "partials/sms_domain_workspace.html" %}
     <div class="typo"><blockquote id="sms-notice" class="sms-notice" role="status" aria-live="polite" hidden></blockquote></div>
     <section id="sms-students-section" class="section visible">
       <div class="section__header">
@@ -79,7 +78,9 @@
       <div class="section__body no-padding"><div class="section__table-container sms-table-scroll"><table class="data-table sms-table sms-audit-table"><thead><tr><th>时间</th><th>操作者</th><th>操作</th><th>对象</th><th>结果</th></tr></thead><tbody id="sms-audit-rows"></tbody></table></div></div>
     </section>
   </div>
-  <aside class="medium-3 columns sms-sidebar" aria-label="学生管理导航">
+  <aside class="medium-3 columns sms-sidebar" aria-label="{{ '管理域导航' if smsWorkspace else '学生管理导航' }}">
+    {% if smsWorkspace %}{% include "partials/sms_domain_workspace.html" %}{% endif %}
+    <div{% if smsWorkspace %} hidden{% endif %}>
     <section class="section side visible"><div class="section__header"><h1 class="section__title">学生管理</h1></div><ol class="menu">
       <li class="menu__item"><button type="button" class="menu__link sms-nav active" data-tab="students"><span class="icon icon-user"></span> 学生档案</button></li>
       <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="rating"><span class="icon icon-pie-chart" aria-hidden="true"></span> Rating</button></li>
@@ -95,6 +96,7 @@
     </ol></section>
     <section class="section side visible"><div class="section__header"><h2 class="section__title">当前身份</h2></div><div class="section__body typo"><p id="sms-identity">加载中…</p><button type="button" class="link" id="sms-my-permissions">我的权限</button></div></section>
     <div class="section side visible"><div class="section__body"><div class="sms-plugin-info"><span class="sms-plugin-version">插件版本 <strong>v0.3.0</strong></span><a href="https://github.com/FubukiHanasaki/hydro_sms_addon" target="_blank" rel="noopener noreferrer">github.com/<wbr>FubukiHanasaki/<wbr>hydro_sms_addon<span class="icon icon-external" aria-hidden="true"></span></a></div></div></div>
+    </div>
   </aside>
   <dialog id="sms-student-dialog" class="section visible sms-dialog" aria-labelledby="sms-dialog-title">
     <form id="sms-student-form">
@@ -112,9 +114,9 @@
 </div>
 <script src="/sms-addon/ui-state.js?workspace=20261129&build=fixed-domain-20261129" defer></script>
 <script src="/sms-addon/exports.js?v=20261022-quiet-exports" defer></script>
-<script src="/sms-addon/panel.js?workspace=20261129&build=bulletin-20261117" defer></script>
-<script src="/sms-addon/exams.js?v=management-layout-compact-20261129" defer></script>
-<script src="/sms-addon/organization.js?build=management-layout-compact-20261129" defer></script>
+<script src="/sms-addon/panel.js?workspace=20261129&build=domain-sidebar-v2-20261129" defer></script>
+<script src="/sms-addon/exams.js?v=domain-sidebar-v2-20261129" defer></script>
+<script src="/sms-addon/organization.js?build=domain-sidebar-v2-20261129" defer></script>
 <script src="/sms-addon/accounts.js?build=permission-coordination-20261108" defer></script>
 <link rel="stylesheet" href="/sms-addon/rating.css?build=nav-width-stable-20261021">
 <script src="/sms-addon/rating.js?build=design-fixes-20261108" defer></script>

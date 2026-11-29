@@ -72,8 +72,6 @@
 .theme--dark .sms-bulletin-editor { --sms-editor-surface: #323334; }
 .sms-domain-manage #sms-domain-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
 .sms-domain-manage #sms-domain-pagination .button { margin: 0; }
-.sms-domain-info { margin: 0; display: grid; grid-template-columns: auto minmax(0,1fr); gap: 16px 12px; line-height: 1.6; }
-.sms-domain-info dt, .sms-domain-info dd { margin: 0; overflow-wrap: anywhere; }
 .sms-domain-manage #sms-domain-name { overflow-wrap: anywhere; }
 .sms-domain-manage #sms-domain-members .sms-field .textbox, .sms-domain-manage #sms-domain-members .sms-field .select { height: 36px; }
 .sms-domain-manage .sms-member-import, .sms-domain-manage .sms-member-import table { background: transparent; }

@@ -76,9 +76,15 @@ export async function apply(ctx: Context) {
   }
   async function domainWorkspace(handler:Handler,id:string){
     if(!await organization.canManage(handler.user._id,id))throw new ForbiddenError();
-    const domain=await organization.domain(id),tabs=[];
-    for(const [tab,label,code]of [['students','学生档案','students.read'],['exams','模拟赛','exams.read'],['courses','课程','courses.read']])if(await service.authorization.can(handler.user._id,code,[id]))tabs.push({tab,label,url:`/sms?manageDomain=${encodeURIComponent(id)}#${tab}`});
-    return {id,name:domain.name,url:`/d/${encodeURIComponent(id)}/sms/domain`,home:`/d/${encodeURIComponent(id)}/`,tabs};
+    const domain=await organization.classDetail(handler.user._id,id),tabs=[];
+    for(const [tab,label,icon,code]of [['students','学生档案','user','students.read'],['exams','模拟赛管理','award','exams.read'],['courses','课程管理','book','courses.read']])if(await service.authorization.can(handler.user._id,code,[id]))tabs.push({tab,label,icon,url:`/sms?manageDomain=${encodeURIComponent(id)}#${tab}`});
+    return {id,name:domain.name,teachers:domain.teachers.map(t=>t.name||t.username).join('、')||'—',memberCount:domain.memberCount,url:`/d/${encodeURIComponent(id)}/sms/domain`,home:`/d/${encodeURIComponent(id)}/`,tabs};
+  }
+  function workspaceNavigation(handler:Handler,id:string){
+    const ui=(globalThis as unknown as {Hydro:{ui:{getNodes:(name:string)=>Array<{name:string;args:Record<string,unknown>;checker:Function}>}}}).Hydro.ui;
+    handler.response.body.page_name='sms_domain_workspace';
+    // Copy only this request's navigation; other users and global SMS stay intact.
+    handler.response.body.overrideNav=ui.getNodes('Nav').map(node=>node.name==='sms_domain_manage'?{...node,args:{...node.args,domainId:id},checker:()=>true}:node);
   }
   class SmsPanelHandler extends Handler {
     async get() {
@@ -86,7 +92,7 @@ export async function apply(ctx: Context) {
       privateResponse(this);
       this.response.template = 'sms_panel.html';
       this.response.body = { smsApi: this.url('sms_api_students'), smsExams: this.url('sms_api_exams'), smsMe: this.url('sms_api_me'), smsPermissions: this.url('sms_api_permissions'), smsAudit: this.url('sms_api_audit'), smsUsers: this.url('sms_api_users'), smsFilters: this.url('sms_api_student_filters'), smsDomains: this.url('sms_api_domains'), smsClasses: this.url('sms_api_classes'), smsAccounts: this.url('sms_api_accounts'), smsRating: this.url('sms_api_rating_board'), smsRatingHistory: this.url('sms_api_rating_history', { uid: 0 }).replace(/\/0$/, ''), smsRatingImport: this.url('sms_api_rating_import'), smsRatingContests: this.url('sms_api_rating_contests') };
-      if(this.context.query.manageDomain)this.response.body.smsWorkspace=await domainWorkspace(this,text(this.context.query.manageDomain,160,'子域 ID'));
+      if(this.context.query.manageDomain){const id=text(this.context.query.manageDomain,160,'子域 ID');this.response.body.smsWorkspace=await domainWorkspace(this,id);workspaceNavigation(this,id);}
     }
   }
   class SmsDomainManageHandler extends Handler {
@@ -105,6 +111,7 @@ export async function apply(ctx: Context) {
         smsMe: this.url('sms_api_me', { domainId: 'system' }), smsApi: this.url('sms_api_students', { domainId: 'system' }),
         smsClasses: this.url('sms_api_classes', { domainId: 'system' }), smsDomains: this.url('sms_api_domains', { domainId: 'system' }), smsUsers: this.url('sms_api_users', { domainId: 'system' }),
       };
+      workspaceNavigation(this,this.domain._id);
     }
   }
   class SmsApiHandler extends Handler {
@@ -392,8 +399,8 @@ export async function apply(ctx: Context) {
   ctx.Route('sms_api_student_filters', '/sms/api/student-filters', SmsStudentFiltersHandler);
   ctx.injectUI('Nav', 'sms_panel', { prefix: 'sms_panel' }, PRIV.PRIV_USER_PROFILE);
   ctx.injectUI('Nav', 'sms_domain_manage', { prefix: 'sms_domain', before: 'domain_dashboard' }, (handler: Handler & { smsCanManageDomain?: boolean }) => !!handler.smsCanManageDomain);
-  ctx.i18n.load('zh', { sms_panel: '学生管理', sms_domain_manage: '管理域', 'Solved {0} problems': '已通过 {0} 题' });
-  ctx.i18n.load('en', { sms_panel: 'Student management', sms_domain_manage: 'Manage domain' });
+  ctx.i18n.load('zh', { sms_panel: '学生管理', sms_domain_manage: '管理域', sms_domain_workspace: '管理域', 'Solved {0} problems': '已通过 {0} 题' });
+  ctx.i18n.load('en', { sms_panel: 'Student management', sms_domain_manage: 'Manage domain', sms_domain_workspace: 'Manage domain' });
   ctx.on('handler/after/UserDetail', async (handler) => {
     privateResponse(handler);
     if (!handler.user?._id || !handler.user.hasPriv(PRIV.PRIV_USER_PROFILE)) return;

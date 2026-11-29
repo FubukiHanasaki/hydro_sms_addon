@@ -2,13 +2,14 @@
 (() => {
   const app = document.getElementById('sms-app'); if (!app) return;
   const $ = id => document.getElementById(id);
-  let me; let page = 1; let request = 0; let dialogSerial = 0; let save;
+  let me; let page = 1; let request = 0; let dialogSerial = 0; let save; let memberAdder;
+  function disposeMemberAdder() { if (!memberAdder) return; memberAdder.close(); memberAdder.remove(); memberAdder = null; }
   const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = String(text); return node; };
   const button = (label, work, cls = 'rounded button') => {
     const node = el('button', cls, label); node.type = 'button';
     node.addEventListener('click', async () => { if (node.disabled) return; node.disabled = true; try { await work(); } catch (e) { error(e); } finally { node.disabled = node.hasAttribute('data-disabled'); } }); return node;
   };
-  function error(e) { const node = app.dataset.manageDomain ? $('sms-domain-notice') : $('sms-org-dialog').open ? $('sms-org-error') : $('sms-notice'); node.textContent = e.message; node.hidden = false; }
+  function error(e) { const node = memberAdder?.open ? memberAdder.querySelector('[role=alert]') : app.dataset.manageDomain ? $('sms-domain-notice') : $('sms-org-dialog').open ? $('sms-org-error') : $('sms-notice'); node.textContent = e.message; node.hidden = false; }
   async function api(url, body) {
     const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-SMS-Request': '1', Accept: 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     let result; try { result = await response.json(); } catch { throw new Error('服务响应异常，请刷新后重试'); }
@@ -68,6 +69,7 @@
     $('sms-class-prev').disabled = page <= 1; $('sms-class-next').disabled = page * 20 >= result.total;
   }
   function dialog(title, editable = true) {
+    disposeMemberAdder();
     dialogSerial++; $('sms-org-title').textContent = title; $('sms-org-fields').replaceChildren(); $('sms-org-error').textContent = ''; $('sms-org-save').hidden = !editable;
     $('sms-org-pagination').replaceChildren(); $('sms-org-pagination').hidden = true; $('sms-org-dialog').classList.remove('sms-members-dialog'); save = null;
     if (!$('sms-org-dialog').open) $('sms-org-dialog').showModal(); $('sms-org-fields').closest('.sms-dialog-body').scrollTop = 0; return $('sms-org-fields');
@@ -94,24 +96,33 @@
     save = async () => { const data = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value])); data.version = c?.version ?? 0; data.createDomain = !c; await api(c ? `${app.dataset.classes}/${encodeURIComponent(c._id)}` : app.dataset.classes, data); SmsUI.saved($('sms-org-dialog'));$('sms-org-dialog').close(); await loadClasses(); };
   }
   async function members(id, embedded = false) {
+    disposeMemberAdder();
     const c = await api(`${app.dataset.classes}/${encodeURIComponent(id)}`);
     const editable=me.scopes['classes.members']===null||me.scopes['classes.members'].includes(c.domainId);const root = embedded ? $('sms-domain-members') : dialog(`成员 · ${c.name}`, false); if (embedded) { dialogSerial++; root.replaceChildren(); } else $('sms-org-dialog').classList.add('sms-members-dialog'); const activeDialog = dialogSerial;
     let memberPage = 1; let version = c.version; let serial = 0; let busy = false;
     const body = embedded ? root : root.closest('.sms-dialog-body'); const toolbar = el('div', 'sms-member-toolbar'); root.append(toolbar);
-    const query = field(toolbar, 'member-search', '查找成员'); query.type = 'search'; query.placeholder = '用户名、姓名或 UID';
-    let exportQuery='';const refresh = button('刷新', () => load()); const actions=el('div','sms-member-toolbar-actions');actions.append(refresh,globalThis.SmsExport.control('导出成员','members',()=>({classId:id,q:exportQuery})));toolbar.append(actions);
+    const searchTools = el('div', 'sms-member-search'); const query = el('input', 'textbox'); query.id = 'sms-org-member-search'; query.type = 'search'; query.placeholder = '用户名、姓名或 UID'; query.setAttribute('aria-label', '查找成员');
+    let exportQuery='';const refresh = button('刷新', () => load()); searchTools.append(query, refresh); const actions=el('div','sms-member-toolbar-actions');actions.append(globalThis.SmsExport.control('导出成员','members',()=>({classId:id,q:exportQuery})));toolbar.append(searchTools, actions);
     const summary = el('p', 'help-text'); summary.id = 'sms-member-summary'; root.append(summary);
     const list = el('div', 'sms-member-list'); list.id = 'sms-member-list'; root.append(list);
     const pager = $(embedded ? 'sms-domain-pagination' : 'sms-org-pagination'); pager.hidden = false;
     if (editable) {
-      const add = el('div', 'sms-member-add'), inputs = el('div', 'sms-member-add-fields'); add.append(inputs);
+      const add = el('dialog', 'section visible sms-member-add-dialog'); add.id = 'sms-member-add-dialog'; add.setAttribute('aria-labelledby', 'sms-member-add-title'); memberAdder = add;
+      const header = el('header', 'section__header sms-dialog-header'), title = el('h2', 'section__title', '添加成员'); title.id = 'sms-member-add-title';
+      const close = button('×', () => { if (!busy) add.close(); }, 'link sms-close'); close.setAttribute('aria-label', '关闭添加成员'); header.append(title, close);
+      const content = el('div', 'section__body sms-member-add-body'), inputs = el('div', 'sms-member-add-fields'); content.append(inputs);
+      const addError = el('p', 'sms-member-add-error'); addError.setAttribute('role', 'alert'); addError.hidden = true;
+      const footer = el('footer', 'section__footer sms-member-add-footer'); add.append(header, content, footer); app.append(add);
+      // Isolate the small top-layer dialog from Hydro's delegated button throttle.
+      add.addEventListener('click', event => event.stopPropagation());
+      add.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
       const addQuery = field(inputs, 'account-query', 'Hydro 账号'); addQuery.placeholder = '输入用户名或 UID'; addQuery.type = 'search';
       const kind = field(inputs, 'member-kind', '身份', 'member', [['member','普通成员'],...(me.scopes['classes.teachers']===null||me.scopes['classes.teachers'].includes(c.domainId)?[['teacher','任课教师']]:[]),['student',id==='system'?'学生':'学生（需档案）']]);
       const results = el('div', 'sms-account-results'); results.id = 'sms-member-account-results';
       const selected = el('p', 'help-text'); selected.id = 'sms-member-selected'; let selectedUser = null;
       const confirm = button('确认添加', async () => {
         if (busy || !selectedUser) return; busy = true;
-        try { await api(`${app.dataset.domains}/${encodeURIComponent(id)}/members`, { uid: selectedUser.uid, joined: true, kind: kind.value, version }); addQuery.value = ''; selectedUser = null; selected.textContent = ''; results.replaceChildren(); await loadClasses(); await load(); }
+        try { await api(`${app.dataset.domains}/${encodeURIComponent(id)}/members`, { uid: selectedUser.uid, joined: true, kind: kind.value, version }); add.close(); addQuery.value = ''; selectedUser = null; selected.textContent = ''; results.replaceChildren(); await loadClasses(); await load(); }
         catch (e) { await load(); throw e; } finally { busy = false; confirm.toggleAttribute('data-disabled', !selectedUser); confirm.disabled = !selectedUser; }
       }, 'primary rounded button'); confirm.id = 'sms-member-confirm-add'; confirm.disabled = true; confirm.setAttribute('data-disabled', '');
       const file = el('input'); file.type = 'file'; file.accept = '.xlsx,.csv'; file.hidden = true; file.setAttribute('aria-label', '导入成员文件');
@@ -146,10 +157,18 @@
       });
       importButton.title = '第一行表头为 UID，支持 XLSX / CSV，每次最多 200 人';
       if (!embedded) $('sms-org-dialog').addEventListener('close', () => { cancelPreview().catch(() => {}); }, { once: true });
-      const addButtons = el('div', 'sms-member-add-buttons'); addButtons.append(confirm, importButton); inputs.append(addButtons); add.append(results, selected, file); root.prepend(add); add.after(preview);
+      const openAdd = button('添加成员', () => { addQuery.value = ''; kind.value = 'member'; selectedUser = null; selected.textContent = ''; results.replaceChildren(); addError.textContent = ''; addError.hidden = true; confirm.disabled = true; confirm.setAttribute('data-disabled', ''); add.showModal(); addQuery.focus(); }, 'primary rounded button'); openAdd.id = 'sms-member-add-open';
+      actions.prepend(openAdd, importButton); footer.append(button('取消', () => { if (!busy) add.close(); }), confirm); content.append(results, selected, addError); root.append(file); toolbar.after(preview);
+      if (!embedded) $('sms-org-dialog').addEventListener('close', disposeMemberAdder, { once: true });
+      const observer = new MutationObserver(() => {
+        if (!root.isConnected || !add.isConnected || app.hidden) { if (memberAdder === add) disposeMemberAdder(); observer.disconnect(); }
+        else if (root.closest('[hidden]') && add.open) add.close();
+      });
+      observer.observe(app, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'inert'] });
+      add.addEventListener('close', () => { accountRequest++; if (!add.isConnected) observer.disconnect(); });
 
       let timer; let accountRequest = 0;
-      const search = async () => { const current = ++accountRequest; if (!addQuery.value.trim()) { results.replaceChildren(); return; } const url = new URL(app.dataset.users, location.origin); url.search = new URLSearchParams({ q: addQuery.value.trim(), classId:id }); const users = await api(url); if (current !== accountRequest || activeDialog !== dialogSerial) return;
+      const search = async () => { const current = ++accountRequest; if (!add.open || !addQuery.value.trim()) { results.replaceChildren(); return; } const url = new URL(app.dataset.users, location.origin); url.search = new URLSearchParams({ q: addQuery.value.trim(), classId:id }); const users = await api(url); if (!add.open || current !== accountRequest || activeDialog !== dialogSerial) return;
         results.replaceChildren(); for (const user of users) results.append(button(`${user.displayName || user.username} · UID ${user.uid}`, () => { selectedUser = user; selected.textContent = `已选择 ${user.username}（UID ${user.uid}）`; confirm.disabled = false; confirm.removeAttribute('data-disabled'); results.replaceChildren(); })); if (!users.length) results.append(el('p', 'help-text', '没有匹配的账号'));
       };
       addQuery.addEventListener('input', () => { clearTimeout(timer); accountRequest++; selectedUser = null; selected.textContent = ''; confirm.disabled = true; confirm.setAttribute('data-disabled', ''); timer = setTimeout(() => search().catch(error), 250); }); addQuery.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); search().catch(error); } });
