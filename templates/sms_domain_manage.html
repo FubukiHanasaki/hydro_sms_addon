@@ -1,18 +1,11 @@
 {% extends "layout/basic.html" %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/panel.css?build=domain-manage-20261117">
-<link rel="stylesheet" href="/sms-addon/domain-manage.css?build=bulletin-polish-20261117">
+<link rel="stylesheet" href="/sms-addon/domain-manage.css?build=domain-workspace-20261129">
 <div id="sms-app" class="row sms-shell sms-domain-manage" data-manage-domain="{{ smsManageDomain }}" data-me="{{ smsMe }}" data-api="{{ smsApi }}" data-classes="{{ smsClasses }}" data-domains="{{ smsDomains }}" data-users="{{ smsUsers }}">
   <main class="medium-9 columns sms-main">
+    {% include "partials/sms_domain_workspace.html" %}
     <section class="section visible">
-      <header class="section__header sms-domain-heading">
-        <h1 class="section__title">管理域</h1>
-        <div class="sms-domain-tabs" role="tablist" aria-label="域管理">
-          <button id="sms-domain-tab-profile" type="button" role="tab" aria-selected="true" aria-controls="sms-domain-profile-panel">域资料</button>
-          <button id="sms-domain-tab-members" type="button" role="tab" aria-selected="false" aria-controls="sms-domain-members-panel" tabindex="-1">成员管理</button>
-        </div>
-        <div class="section__tools"><a class="link" href="{{ url('homepage') }}">进入子域 ↗</a></div>
-      </header>
       <div class="section__body sms-domain-context">
         <label for="sms-domain-select">当前子域</label>
         <select id="sms-domain-select" class="select">
@@ -58,11 +51,11 @@
     </section>
   </main>
   <aside class="medium-3 columns sms-sidebar" aria-label="当前子域">
-    <section class="section side visible"><div class="section__header"><h2 id="sms-domain-name" class="section__title">{{ handler.domain.name }}</h2></div><div class="section__body"><dl class="sms-domain-info"><dt>子域 ID</dt><dd>{{ smsManageDomain }}</dd><dt>任课教师</dt><dd id="sms-domain-teachers">—</dd><dt>成员</dt><dd id="sms-domain-count">—</dd></dl></div><ol class="menu"><li class="menu__item"><a class="menu__link" href="{{ url('sms_panel') }}#organization"><span class="icon icon-web" aria-hidden="true"></span> 班级与子域</a></li><li class="menu__item"><a class="menu__link" href="{{ url('sms_panel') }}#exams"><span class="icon icon-award" aria-hidden="true"></span> 模拟赛管理</a></li></ol></section>
+    <section class="section side visible"><div class="section__header"><h2 id="sms-domain-name" class="section__title">{{ handler.domain.name }}</h2></div><div class="section__body"><dl class="sms-domain-info"><dt>子域 ID</dt><dd>{{ smsManageDomain }}</dd><dt>任课教师</dt><dd id="sms-domain-teachers">—</dd><dt>成员</dt><dd id="sms-domain-count">—</dd></dl></div><ol class="menu"><li class="menu__item"><a class="menu__link" href="{{ url('sms_panel') }}#organization"><span class="icon icon-web" aria-hidden="true"></span> 班级与子域</a></li><li class="menu__item"><a class="menu__link" href="/sms?manageDomain={{ smsManageDomain|urlencode }}#exams"><span class="icon icon-award" aria-hidden="true"></span> 模拟赛管理</a></li></ol></section>
   </aside>
 </div>
 <script src="/sms-addon/exports.js?v=20261022-quiet-exports" defer></script>
 <script src="/sms-addon/organization.js?build=bulletin-20261117" defer></script>
 <script src="/sms-addon/bulletin-editor.js?build=polish-20261117" defer></script>
-<script src="/sms-addon/domain-manage.js?build=bulletin-20261117" defer></script>
+<script src="/sms-addon/domain-manage.js?build=workspace-20261129" defer></script>
 {% endblock %}

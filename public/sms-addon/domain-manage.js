@@ -44,18 +44,12 @@
     if (!identity || revoked) return;
     const members = name === 'members';
     $('sms-domain-profile-panel').hidden = members; $('sms-domain-members-panel').hidden = !members;
-    for (const tab of ['profile', 'members']) { const node = $(`sms-domain-tab-${tab}`); node.setAttribute('aria-selected', String(tab === name)); node.tabIndex = tab === name ? 0 : -1; }
+    document.querySelectorAll('[data-domain-view]').forEach(link=>{if(link.dataset.domainView===name)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
     if (members && !membersReady) { membersReady = true; try { await globalThis.SmsDomainMembers(identity); } catch (error) { membersReady = false; notice(error.message); } }
   }
   const requestedTab = () => location.hash === '#members' ? 'members' : location.hash === '#profile' ? 'profile' : current && !current.canEdit && !current.canEditBulletin && allowed('classes.members') ? 'members' : 'profile';
   for (const name of ['profile', 'members']) {
-    const tab = $(`sms-domain-tab-${name}`);
-    tab.addEventListener('click', () => { history.pushState(null, '', `#${name}`); view(name); });
-    tab.addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault(); const next = event.key === 'Home' ? 'profile' : event.key === 'End' ? 'members' : name === 'profile' ? 'members' : 'profile';
-      $(`sms-domain-tab-${next}`).focus(); $(`sms-domain-tab-${next}`).click();
-    });
+    $(`sms-domain-tab-${name}`).addEventListener('click', event => { if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return; event.preventDefault(); history.pushState(null, '', `#${name}`); view(name); });
   }
   window.addEventListener('hashchange', () => view(requestedTab()));
   window.addEventListener('popstate', () => view(requestedTab()));

@@ -12,6 +12,10 @@ export function examHost(){return {async contest(actor:number,domain:string,id:s
  let c;try{c=await ContestModel.get(domain,new ObjectId(id));}catch(err){if((err as Error).name==='ContestNotFoundError')return null;throw err;}if(!c||c.domainId!==domain||ContestModel.RULES[c.rule]?.hidden)return null;
  if(!manager&&c.assign?.length){const groups=await UserModel.listGroup(domain,actor);if(!groups.some((g:any)=>c.assign.includes(g.name)))return null;}
  return c;
+},async standings(c:any){
+ const rule=ContestModel.RULES[c.rule];if(!rule||!['oi','ioi','strictioi','acm'].includes(c.rule))throw new SmsError(400,'此赛制暂不支持榜单图片');
+ const cursor=ContestModel.getMultiStatus(c.domainId,{docId:c.docId,journal:{$exists:true,$ne:[]},unrank:{$ne:true},uid:{$gt:0}}).sort(rule.statusSort);
+ return (await rule.ranked(c,cursor)).map(([rank,s]:[number,any])=>({uid:s.uid,rank:Number(rank),score:Number(c.rule==='acm'?s.accept??0:s.score??0),scores:c.pids.map((pid:number)=>{const d=s.detail?.[pid];return !d?null:c.rule==='acm'?(d.status===1?1:0):Math.round(Number(d.score??0)*(c.score?.[pid]??100))/100;})}));
 }};}
 export function installExams(ctx:Context,exams:ExamService){
  // Guard native routes before their own prepare methods, including contests
@@ -229,7 +233,7 @@ export function installExams(ctx:Context,exams:ExamService){
  ctx.on('handler/after/ContestDetail',async(h:any)=>{
   const id=String(h.tdoc?.docId??'');if(!/^[a-f\d]{24}$/i.test(id))return;const e=await exams.exams.findOne({_id:exams.key(h.domain._id,id)});if(!e)return;
   h.response.addHeader('Cache-Control','private, no-store');
-  h.response.body.smsExam=await exams.detail(h.user._id,h.domain._id,id);h.response.body.smsExamsApi=h.url('sms_api_exams');
+  h.response.body.smsExam=await exams.detail(h.user._id,h.domain._id,id);h.response.body.smsExam.canExport=await exams.allowed(h.user._id,e,'exams.export');h.response.body.smsExamsApi=h.url('sms_api_exams');
   // Keep Hydro's title, page controller and navigation identity when wrapping its template.
   if(h.response.template==='contest_detail.html'){
    h.response.body.page_name='contest_detail';h.response.template='sms_contest_detail.html';

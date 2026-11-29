@@ -74,12 +74,19 @@ export async function apply(ctx: Context) {
     handler.response.addHeader('Cache-Control', 'private, no-store');
     handler.response.addHeader('Vary', 'Cookie, Authorization');
   }
+  async function domainWorkspace(handler:Handler,id:string){
+    if(!await organization.canManage(handler.user._id,id))throw new ForbiddenError();
+    const domain=await organization.domain(id),tabs=[];
+    for(const [tab,label,code]of [['students','学生档案','students.read'],['exams','模拟赛','exams.read'],['courses','课程','courses.read']])if(await service.authorization.can(handler.user._id,code,[id]))tabs.push({tab,label,url:`/sms?manageDomain=${encodeURIComponent(id)}#${tab}`});
+    return {id,name:domain.name,url:`/d/${encodeURIComponent(id)}/sms/domain`,home:`/d/${encodeURIComponent(id)}/`,tabs};
+  }
   class SmsPanelHandler extends Handler {
     async get() {
       this.checkPriv(PRIV.PRIV_USER_PROFILE);
       privateResponse(this);
       this.response.template = 'sms_panel.html';
       this.response.body = { smsApi: this.url('sms_api_students'), smsExams: this.url('sms_api_exams'), smsMe: this.url('sms_api_me'), smsPermissions: this.url('sms_api_permissions'), smsAudit: this.url('sms_api_audit'), smsUsers: this.url('sms_api_users'), smsFilters: this.url('sms_api_student_filters'), smsDomains: this.url('sms_api_domains'), smsClasses: this.url('sms_api_classes'), smsAccounts: this.url('sms_api_accounts'), smsRating: this.url('sms_api_rating_board'), smsRatingHistory: this.url('sms_api_rating_history', { uid: 0 }).replace(/\/0$/, ''), smsRatingImport: this.url('sms_api_rating_import'), smsRatingContests: this.url('sms_api_rating_contests') };
+      if(this.context.query.manageDomain)this.response.body.smsWorkspace=await domainWorkspace(this,text(this.context.query.manageDomain,160,'子域 ID'));
     }
   }
   class SmsDomainManageHandler extends Handler {
@@ -93,6 +100,7 @@ export async function apply(ctx: Context) {
       privateResponse(this);
       this.response.template = 'sms_domain_manage.html';
       this.response.body = {
+        smsWorkspace:await domainWorkspace(this,this.domain._id),
         smsManageDomain: this.domain._id,
         smsManageDomains: await organization.managementDomains(this.user._id),
         smsMe: this.url('sms_api_me', { domainId: 'system' }), smsApi: this.url('sms_api_students', { domainId: 'system' }),
@@ -229,6 +237,7 @@ export async function apply(ctx: Context) {
   class SmsExamCandidatesHandler extends SmsApiHandler {async get(){await this.run(()=>exams.candidates(this.user._id,this.context.query.domainId));}}
   class SmsExamDetailHandler extends SmsApiHandler {async get(){await this.run(()=>exams.detail(this.user._id,this.context.params.domain,this.context.params.id));}async post(){await this.run(()=>exams.archive(this.user._id,this.context.params.domain,this.context.params.id,this.body()));}}
   class SmsExamReviewHandler extends SmsApiHandler {async post(){await this.run(async()=>{await exams.model(this.user._id,this.context.params.domain,this.context.params.id);return rating.reviewPreview(this.user._id,this.context.params.domain,this.context.params.id);});}}
+  class SmsExamStandingsHandler extends SmsApiHandler {async get(){await this.run(()=>exams.standings(this.user._id,this.context.params.domain,this.context.params.id,this.context.query.top??10));}}
   class SmsExamReviewConfirmHandler extends SmsApiHandler {async post(){await this.run(async()=>{const p=await ctx.db.db.collection('sms_rating_reviews').findOne({_id:this.context.params.review as any,actor:this.user._id});if(!p)throw new SmsError(404,'核验预览不存在');await exams.model(this.user._id,p.domainId,p.contestId);return rating.reviewConfirm(this.user._id,this.context.params.review);});}}
   class SmsExamInitializeHandler extends SmsApiHandler {async get(){await this.run(()=>exams.initializationPreview(this.user._id));}async post(){await this.run(()=>exams.initializationConfirm(this.user._id,this.body()));}}
   ctx.Route('sms_api_exams','/sms/api/exams',SmsExamsHandler);
@@ -237,6 +246,7 @@ export async function apply(ctx: Context) {
   ctx.Route('sms_api_exam_review_confirm','/sms/api/exams/reviews/:review',SmsExamReviewConfirmHandler);
   ctx.Route('sms_api_exam_detail','/sms/api/exams/:domain/:id',SmsExamDetailHandler);
   ctx.Route('sms_api_exam_review','/sms/api/exams/:domain/:id/review',SmsExamReviewHandler);
+  ctx.Route('sms_api_exam_standings','/sms/api/exams/:domain/:id/standings',SmsExamStandingsHandler);
   class SmsRatingBoardHandler extends SmsApiHandler {
     async get() { this.checkPerm(PERM.PERM_VIEW_RANKING); await this.run(async () => { const scope = await organization.ratingScope(this.user._id, this.domain._id, this.context.query.classId); return { ...await rating.publicBoard(scope.domainId, this.context.query.q, this.context.query.page ?? 1, this.context.query.mode ?? 'all', this.context.query.grade, this.context.query.school, this.user._id), classScope: scope }; }); }
   }

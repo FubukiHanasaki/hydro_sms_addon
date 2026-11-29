@@ -297,11 +297,12 @@
     if (!records.length) { const row = element('tr'); const cell = element('td', '', '暂无操作记录'); cell.colSpan = 5; row.append(cell); rows.append(row); }
   }
   async function switchTab(tab,fromHistory=false) {
+    if(app.dataset.scopeDomain&&!app.dataset.scopeTabs.split(' ').includes(tab))tab=app.dataset.scopeTabs.trim().split(' ')[0]||'students';
     const tabs=['students','permissions','audit','organization','exams','accounts','rating','courses','schedules','teachers','academic'];if(!tabs.includes(tab))tab='students';
     const required={exams:'exams.read',accounts:'accounts.read',academic:'reports.read',audit:'audit.read'};if(tab==='permissions'&&!state.me.admin||required[tab]&&!state.me.capabilities[required[tab]]){notice('没有此功能的访问权限',true);return;}
     if(!fromHistory&&!SmsUI.navigate(tab))return;
     globalThis.SmsRefreshIdentity?.();
-    state.tab = tab; notice('');
+    state.tab = tab; notice('');document.querySelectorAll('[data-domain-view]').forEach(link=>{if(link.dataset.domainView===tab)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
     for (const name of ['students', 'permissions', 'audit', 'organization', 'exams', 'accounts', 'rating', 'courses', 'schedules', 'teachers', 'academic']) $(`sms-${name}-section`).hidden = name !== tab;
     document.querySelectorAll('.sms-nav').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab));
     try { if (tab === 'exams' || tab === 'organization' || tab === 'accounts' || tab === 'rating' || tab === 'courses' || tab === 'schedules' || tab === 'teachers' || tab === 'academic') { app.dispatchEvent(new CustomEvent('sms:tab', { detail: { tab, me: state.me } })); return; } if (tab === 'permissions') {app.dispatchEvent(new CustomEvent('sms:tab',{detail:{tab,me:state.me}}));await loadPolicy();} else if (tab === 'audit') await loadAudit(); else { await loadFilterOptions(); await loadStudents(); } }
@@ -338,6 +339,7 @@
       $('sms-audit-nav').hidden = !state.me.capabilities['audit.read'];
       $('sms-create').hidden = !state.me.capabilities['students.create'];$('sms-permissions-nav').hidden = !state.me.admin;
       if (!state.me.initialized) notice('插件尚未初始化，请由服务器维护人员指定首位插件管理员。');
+      if(app.dataset.scopeDomain){document.querySelectorAll('.sms-nav').forEach(n=>n.hidden=!app.dataset.scopeTabs.split(' ').includes(n.dataset.tab));}
       app.dispatchEvent(new CustomEvent('sms:ready', { detail: state.me }));
       await loadFilterOptions();
       await loadStudents();

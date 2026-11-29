@@ -9,10 +9,11 @@ import { OrganizationService } from './organization';
 import { DIFFICULTIES, type Difficulty } from './rating-core';
 import { SmsError } from './types';
 import { object, text } from './validation';
+import { NameService } from './names';
 export const EXAM_BRIDGE = Symbol.for('hydro.sms.exams');
 export const OFFLINE_BRIDGE = Symbol.for('hydro.offline-judge');
 export interface ExamDoc extends VisibilitySettings { _id: string; domainId: string; contestId: string; classIds: string[]; examType: string; scope: string; source: string; remark: string; archived: boolean; version: number; updatedBy: number; updatedAt: Date }
-export interface ExamHost { contest(actor: number, domain: string, id: string, manager?: boolean): Promise<any | null> }
+export interface ExamHost { contest(actor: number, domain: string, id: string, manager?: boolean): Promise<any | null>; standings?(contest:any):Promise<{uid:number;rank:number;score:number;scores:(number|null)[]}[]> }
 const eligible = ['oi','ioi','strictioi','acm'];
 export class ExamService {
  constructor(private db: Db, private students: StudentService, private org: OrganizationService, private rating: RatingService, private host: ExamHost) {}
@@ -84,6 +85,27 @@ export class ExamService {
   return {...e,hidden:examHidden(e),visibilityLabel:visibilityLabel(e),editUrl:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}/edit`,title:c.title,rule:c.rule,beginAt:c.beginAt,endAt:c.endAt,durationMinutes:Math.round((+new Date(c.endAt)-+new Date(c.beginAt))/60000),fullScore:(c.pids??[]).reduce((sum:number,pid:number)=>sum+(c.score?.[pid]??100),0),problemCount:c.pids?.length??0,...this.ratingState(config,published),difficulty:config?.difficulty??'CSP-J',reviewedAt:published?.review?.at??null,canEdit:await this.allowed(actor,e,'exams.update'),canArchive:await this.allowed(actor,e,'exams.archive'),canReview:await this.students.authorization.admin(actor),canUpload:!!(globalThis as any)[OFFLINE_BRIDGE]&&+new Date(c.endAt)<=Date.now()&&await this.canUpload(actor,e.domainId,e.contestId),url:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}`,uploadUrl:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}#offline-code`};
  }
  async detail(actor:number,domain:unknown,id:unknown){const e=await this.model(actor,domain,id);return this.view(actor,e,await this.native(actor,e));}
+ async standings(actor:number,domain:unknown,id:unknown,topValue:unknown=10){
+  const top=Number(topValue);if(!Number.isSafeInteger(top)||top<0||top>500)throw new SmsError(400,'榜单范围应为 0–500，0 表示全部');
+  const e=await this.model(actor,domain,id,'exams.export'),c=await this.native(actor,e);
+  if(+new Date(c.endAt)>Date.now())throw new SmsError(409,'比赛结束后才能生成正式榜单');
+  const offline=await this.db.collection('offline_judge_contests').findOne({_id:e._id as any});
+  if(offline&&offline.state!=='complete'||await this.db.collection('record').findOne({domainId:e.domainId,contest:new ObjectId(e.contestId),status:{$in:[0,8,9,20,21,22]}}))throw new SmsError(409,'正式代码尚未完成评测，请完成后生成榜单');
+  if(!this.host.standings)throw new SmsError(503,'比赛成绩适配器不可用');
+  const head=await this.rating.head(),config=await this.db.collection('sms_rating_contests').findOne({_id:e._id as any});
+  const published=await this.rating.sources.findOne({generation:head.generation,key:`contest:${e._id}`});
+  const valid=!!config?.enabled&&!!published&&published.review?.configVersion===(config.version??0)&&(published.review?.resultVersion??0)===(config.resultVersion??0);
+  const official=await this.host.standings(c),selected=official.filter(r=>!top||r.rank<=top);
+  if(selected.length>500)throw new SmsError(400,'榜单超过 500 人，请选择前几名');
+  const names=await new NameService(this.db).resolve(actor,selected.map(r=>r.uid));
+  const changes=valid?await this.rating.changes.find({generation:head.generation,source:`contest:${e._id}`,uid:{$in:selected.map(r=>r.uid)}}).toArray():[];
+  const byUid=new Map(changes.map(r=>[r.uid,r]));
+  const rows=selected.map(r=>{const n=names.get(r.uid),change=byUid.get(r.uid);return {...r,name:n?.displayName||n?.username||`UID ${r.uid}`,username:n?.username||'',before:change?.before??null,after:change?.after??null,delta:change?.delta??null};});
+  const freshConfig=await this.db.collection('sms_rating_contests').findOne({_id:e._id as any});
+  if((await this.rating.head()).revision!==head.revision||(freshConfig?.version??0)!==(config?.version??0)||(freshConfig?.resultVersion??0)!==(config?.resultVersion??0)||!!freshConfig?.enabled!==!!config?.enabled)throw new SmsError(409,'成绩或 Rating 已更新，请重新生成榜单');
+  await this.students.audit(actor,'exams.standings.export',e._id,['score','rating']);
+  return {title:c.title,domainId:e.domainId,contestId:e.contestId,endAt:c.endAt,generatedAt:new Date(),difficulty:config?.difficulty??'CSP-J',rated:!!config?.enabled,ratingStatus:valid?'已结算':config?.enabled?'待核验':'Unrated',total:official.length,top,problems:c.pids.map((pid:number)=>({pid,fullScore:c.rule==='acm'?1:c.score?.[pid]??100})),rows};
+ }
  async editor(actor:number,domainId:string,contestId?:string){
   await this.requireReady();const e=contestId?await this.exams.findOne({_id:this.key(domainId,contestId)}):null;
   if(e)await this.require(actor,e,'exams.update');else {await this.students.requireAction(actor,'exams.create',[domainId]);await this.students.requireAction(actor,'exams.update',[domainId]);}

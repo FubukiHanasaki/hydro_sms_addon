@@ -1,9 +1,10 @@
 {% extends "layout/basic.html" %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/contest-visibility.css?v=20261122">
-<link rel="stylesheet" href="/sms-addon/panel.css?build=domain-manage-20261117">
-<div id="sms-app" class="sms-shell row" data-exams="{{ smsExams }}" data-home-domains="{{ url('home_domain') }}" data-api="{{ smsApi }}" data-me="{{ smsMe }}" data-permissions="{{ smsPermissions }}" data-audit="{{ smsAudit }}" data-users="{{ smsUsers }}" data-filters="{{ smsFilters }}" data-domains="{{ smsDomains }}" data-classes="{{ smsClasses }}" data-accounts="{{ smsAccounts }}" data-rating="{{ smsRating }}" data-rating-history="{{ smsRatingHistory }}" data-rating-import="{{ smsRatingImport }}" data-rating-contests="{{ smsRatingContests }}">
+<link rel="stylesheet" href="/sms-addon/panel.css?build=domain-workspace-20261129">
+<div id="sms-app" class="sms-shell row" data-scope-domain="{{ smsWorkspace.id }}" data-scope-tabs="{% for item in smsWorkspace.tabs %}{{ item.tab }} {% endfor %}" data-exams="{{ smsExams }}" data-home-domains="{{ url('home_domain') }}" data-api="{{ smsApi }}" data-me="{{ smsMe }}" data-permissions="{{ smsPermissions }}" data-audit="{{ smsAudit }}" data-users="{{ smsUsers }}" data-filters="{{ smsFilters }}" data-domains="{{ smsDomains }}" data-classes="{{ smsClasses }}" data-accounts="{{ smsAccounts }}" data-rating="{{ smsRating }}" data-rating-history="{{ smsRatingHistory }}" data-rating-import="{{ smsRatingImport }}" data-rating-contests="{{ smsRatingContests }}">
   <div class="medium-9 columns sms-main">
+    {% include "partials/sms_domain_workspace.html" %}
     <div class="typo"><blockquote id="sms-notice" class="sms-notice" role="status" aria-live="polite" hidden></blockquote></div>
     <section id="sms-students-section" class="section visible">
       <div class="section__header">
@@ -109,10 +110,10 @@
     <form id="sms-account-form"><header class="section__header sms-dialog-header"><h1 id="sms-account-title" class="section__title"></h1><button type="button" class="link sms-close" id="sms-account-close" aria-label="关闭"><span class="icon icon-close"></span></button></header><div class="section__body sms-dialog-body"><p id="sms-account-error" class="help-text" role="alert"></p><div id="sms-account-fields"></div></div><footer class="section__footer sms-dialog-footer"><span></span><div><button type="button" class="rounded button" id="sms-account-cancel">关闭</button><button type="submit" class="primary rounded button" id="sms-account-save">确认保存</button></div></footer></form>
   </dialog>
 </div>
-<script src="/sms-addon/ui-state.js?build=20261108" defer></script>
+<script src="/sms-addon/ui-state.js?workspace=20261129&build=20261108" defer></script>
 <script src="/sms-addon/exports.js?v=20261022-quiet-exports" defer></script>
-<script src="/sms-addon/panel.js?build=bulletin-20261117" defer></script>
-<script src="/sms-addon/exams.js?v=hidden-contest-style-20261122" defer></script>
+<script src="/sms-addon/panel.js?workspace=20261129&build=bulletin-20261117" defer></script>
+<script src="/sms-addon/exams.js?v=standings-20261129" defer></script>
 <script src="/sms-addon/organization.js?build=bulletin-20261117" defer></script>
 <script src="/sms-addon/accounts.js?build=permission-coordination-20261108" defer></script>
 <link rel="stylesheet" href="/sms-addon/rating.css?build=nav-width-stable-20261021">

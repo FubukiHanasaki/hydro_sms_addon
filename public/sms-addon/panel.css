@@ -439,3 +439,6 @@
 .sms-rating-preview-delta.is-up { color: #16834a; }
 .sms-rating-preview-delta.is-down { color: #c0392b; }
 @media(max-width:767px) { .sms-exam-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .sms-exam-date { grid-column: auto; flex-direction: column; align-items: stretch; gap: 4px; } .sms-exam-filter-actions { grid-column: 1 / -1; } }
+
+/* Scoped domain workspace navigation; native theme colors remain intact. */
+.sms-domain-workspace .section__header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.sms-domain-workspace .section__title{font-size:22px}.sms-domain-workspace .section__tools{position:static;margin-left:auto}.sms-domain-workspace-nav{display:flex;gap:24px;flex-wrap:wrap;padding-top:0}.sms-domain-workspace-nav a{border-bottom:2px solid transparent;padding:8px 0;color:inherit}.sms-domain-workspace-nav a[aria-current=page]{border-bottom-color:#3498db;font-weight:600}.sms-domain-workspace-nav a:focus-visible{outline:2px solid #3498db;outline-offset:4px}.sms-domain-workspace-nav a:hover{color:#3498db}@media(max-width:640px){.sms-domain-workspace-nav{gap:12px 20px}.sms-domain-workspace .section__title{font-size:19px}}
