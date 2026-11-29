@@ -6,7 +6,7 @@ import { ObjectId, type Db } from 'mongodb';
 import { StudentService } from './service';
 import { RatingService } from './rating';
 import { OrganizationService } from './organization';
-import { DIFFICULTIES, type Difficulty } from './rating-core';
+import { DIFFICULTIES, ratingTitle, type Difficulty } from './rating-core';
 import { SmsError } from './types';
 import { object, text } from './validation';
 import { NameService } from './names';
@@ -100,7 +100,11 @@ export class ExamService {
   const names=await new NameService(this.db).resolve(actor,selected.map(r=>r.uid));
   const changes=valid?await this.rating.changes.find({generation:head.generation,source:`contest:${e._id}`,uid:{$in:selected.map(r=>r.uid)}}).toArray():[];
   const byUid=new Map(changes.map(r=>[r.uid,r]));
-  const rows=selected.map(r=>{const n=names.get(r.uid),change=byUid.get(r.uid);return {...r,name:n?.displayName||n?.username||`UID ${r.uid}`,username:n?.username||'',before:change?.before??null,after:change?.after??null,delta:change?.delta??null};});
+  const rows=selected.map(r=>{
+   const n=names.get(r.uid),change=byUid.get(r.uid);
+   const beforeTitle=change?ratingTitle(change.before):null,afterTitle=change?ratingTitle(change.after):null;
+   return {...r,name:n?.displayName||n?.username||`UID ${r.uid}`,username:n?.username||'',before:change?.before??null,after:change?.after??null,delta:change?.delta??null,beforeTitle,afterTitle};
+  });
   const freshConfig=await this.db.collection('sms_rating_contests').findOne({_id:e._id as any});
   if((await this.rating.head()).revision!==head.revision||(freshConfig?.version??0)!==(config?.version??0)||(freshConfig?.resultVersion??0)!==(config?.resultVersion??0)||!!freshConfig?.enabled!==!!config?.enabled)throw new SmsError(409,'成绩或 Rating 已更新，请重新生成榜单');
   await this.students.audit(actor,'exams.standings.export',e._id,['score','rating']);

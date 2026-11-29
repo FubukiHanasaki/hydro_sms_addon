@@ -7,24 +7,65 @@
  function alphabet(n){let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;}
  async function canvasFor(data){
   await document.fonts.ready;
-  const cols=[['名次',80],['选手',320],...data.problems.map((p,i)=>[alphabet(i),86]),['总分',105],['赛前 Rating',130],['赛后 Rating',130],['涨跌',100]];
-  const width=Math.max(1100,cols.reduce((s,c)=>s+c[1],0)+80),height=246+Math.max(data.rows.length,1)*58;
-  const scale=Math.min(2,Math.floor(32760/Math.max(width,height)),Math.sqrt(48000000/(width*height)));
-  if(scale<1)throw Error('图片过大，请选择更少的名次');
-  const canvas=el('canvas');canvas.width=Math.floor(width*scale);canvas.height=Math.floor(height*scale);const g=canvas.getContext('2d');if(!g)throw Error('浏览器不支持生成图片');g.scale(scale,scale);g.fillStyle='#fff';g.fillRect(0,0,width,height);
+  const cols=[['名次',84],['选手',280],...data.problems.map((p,i)=>[alphabet(i),86]),['总分',112],['Rating',120],['涨跌',110],['称号',284]];
+  const width=cols.reduce((s,c)=>s+c[1],0)+80,rowHeight=90;
   const font=(size,weight=400)=>`${weight} ${size}px "Noto Sans CJK SC", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif`;
-  function text(value,x,y,size=18,weight=400,color='#111',max=200){g.font=font(size,weight);g.fillStyle=color;let s=String(value);while(s.length>1&&g.measureText(s).width>max)s=s.slice(0,-2)+'…';g.fillText(s,x,y);}
-  g.fillStyle='#3498db';g.fillRect(40,36,5,64);text(data.title,60,65,28,700,'#111',width-110);
-  text(`${data.difficulty} · ${data.rated?'Rated':'Unrated'} · ${data.ratingStatus} · ${data.top?`前 ${data.top} 名`:'全部选手'} · 共 ${data.total} 人`,60,99,16,400,'#111',width-110);
-  g.fillStyle='#edf4fa';g.fillRect(40,129,width-80,44);let x=52;
-  for(const [label,w]of cols){text(label,x,157,16,600,'#111',w-14);x+=w;}
-  data.rows.forEach((r,index)=>{const y=173+index*58;if(index%2===1){g.fillStyle='#f7f9fc';g.fillRect(40,y,width-80,58);}g.strokeStyle='#e4e9ef';g.beginPath();g.moveTo(40,y+58);g.lineTo(width-40,y+58);g.stroke();
-   const values=[r.rank,r.name,...r.scores.map(number),number(r.score),number(r.before),number(r.after),r.delta==null?'—':`${r.delta>0?'+':''}${number(r.delta)}`];let x=52;
-   values.forEach((v,i)=>{text(v,x,y+36,i===1?17:18,i===0||i===values.length-1?700:400,i===values.length-1&&r.delta!=null?(r.delta>0?'#087f45':r.delta<0?'#c0392b':'#111'):'#111',cols[i][1]-14);x+=cols[i][1];});
+  // Measure the heading before sizing the canvas; long contest titles get two lines.
+  const measure=el('canvas').getContext('2d');if(!measure)throw Error('浏览器不支持生成图片');
+  function lines(value,max,size,weight=400,count=2){
+   measure.font=font(size,weight);const result=[];let line='';
+   for(const ch of String(value)){if(line&&measure.measureText(line+ch).width>max){result.push(line);line=ch;}else line+=ch;}
+   if(line)result.push(line);if(result.length>count){result.length=count;let last=result[count-1];while(last&&measure.measureText(last+'…').width>max)last=last.slice(0,-1);result[count-1]=last+'…';}return result;
+  }
+  const titleLines=lines(data.title,width-112,38,700),headerHeight=132+titleLines.length*48,tableY=headerHeight+28;
+  const height=tableY+54+Math.max(data.rows.length,1)*rowHeight+76;
+  const scale=Math.min(2,32760/Math.max(width,height),Math.sqrt(48000000/(width*height)));
+  if(scale<.5)throw Error('图片过大，请选择更少的名次');
+  const canvas=el('canvas');canvas.width=Math.floor(width*scale);canvas.height=Math.floor(height*scale);const g=canvas.getContext('2d');if(!g)throw Error('浏览器不支持生成图片');g.scale(scale,scale);g.fillStyle='#fff';g.fillRect(0,0,width,height);
+  function text(value,x,y,size=18,weight=400,color='#15283b',max=200,align='left'){
+   g.font=font(size,weight);g.fillStyle=color;g.textAlign=align;const chars=Array.from(String(value));let s=chars.join('');while(chars.length&&g.measureText(s).width>max){chars.pop();s=chars.join('')+'…';}g.fillText(s,x,y);g.textAlign='left';
+  }
+  function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h);}
+  function soften(color){const rgb=color.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);if(!rgb)return color;const c=rgb.slice(1).map(v=>parseInt(v,16)),gray=c[0]*.2126+c[1]*.7152+c[2]*.0722;return `rgb(${c.map(v=>Math.round(v*.68+gray*.32)).join(',')})`;}
+  function changeBadge(x,y,demoted,color){
+   g.fillStyle=color;g.globalAlpha=.09;g.beginPath();g.roundRect(x,y,76,26,5);g.fill();g.globalAlpha=1;
+   // Draw a filled directional icon, rather than relying on a font's arrow glyph.
+   const points=[[0,6],[6,0],[12,6],[8,6],[8,13],[4,13],[4,6]];
+   g.beginPath();points.forEach(([px,py],i)=>g[i?'lineTo':'moveTo'](x+9+px,y+6+(demoted?13-py:py)));g.closePath();g.fillStyle=color;g.fill();
+   text(demoted?'降级':'晋级',x+29,y+19,14,700,color,40);
+  }
+  const ink='#15283b',gold='#e2b44d';
+  rect(0,0,width,headerHeight,ink);rect(40,34,5,28,gold);
+  const badge=data.rated?'Rated':'Unrated';rect(58,32,data.rated?88:108,32,data.rated?'#128451':'#40536a');
+  text(badge,72,55,18,700,'#fff');
+  text(`${data.difficulty}  /  ${data.ratingStatus}`,data.rated?164:184,55,18,500,'#fff',width-240);
+  titleLines.forEach((line,i)=>text(line,52,112+i*48,38,700,'#fff',width-104));
+  text(`${data.top?`前 ${data.top} 名`:'全部选手'}  ·  共 ${data.total} 人`,52,headerHeight-24,17,500,'#fff',width-104);
+  rect(40,tableY,width-80,54,'#edf2f7');let x=40;
+  const totalIndex=data.problems.length+2;
+  for(let i=0;i<cols.length;i++){const [label,w]=cols[i];if(i===totalIndex)rect(x,tableY,w,54,ink);text(label,i===1||i===cols.length-1?x+16:x+w/2,tableY+34,16,600,i===totalIndex?'#fff':ink,w-24,i===1||i===cols.length-1?'left':'center');x+=w;}
+  data.rows.forEach((r,index)=>{
+   const y=tableY+54+index*rowHeight,podium=r.rank>=1&&r.rank<=3,accent=['',gold,'#8295ac','#b87a54'][r.rank];
+   rect(40,y,width-80,rowHeight,index%2?'#f6f8fb':'#fff');
+   if(podium)rect(40,y,4,rowHeight,accent);
+   let x=40;
+   if(podium){rect(x+18,y+24,46,42,r.rank===1?'#fff0c9':r.rank===2?'#e6ecf3':'#f3e5db');text(r.rank,x+41,y+54,28,800,ink,42,'center');}
+   else text(r.rank,x+42,y+54,23,700,ink,60,'center');
+   x+=cols[0][1];const nameLines=lines(r.name,cols[1][1]-32,19,600);nameLines.forEach((line,i)=>text(line,x+16,y+(nameLines.length>1?37:53)+i*25,19,600,ink,cols[1][1]-32));x+=cols[1][1];
+   data.problems.forEach((p,i)=>{text(number(r.scores[i]),x+43,y+53,20,r.scores[i]===p.fullScore?700:400,r.scores[i]===p.fullScore?'#087f45':ink,70,'center');x+=86;});
+   rect(x,y,112,rowHeight,podium?'#e7f0fa':'#eff4fa');text(number(r.score),x+56,y+56,29,800,ink,98,'center');x+=112;
+   const after=r.afterTitle,before=r.beforeTitle,changed=after&&before&&after.key!==before.key,demoted=changed&&after.min<before.min;
+   const titleColor=after?(demoted?soften(after.color):after.color):ink;
+   text(number(r.after),x+60,y+54,23,700,titleColor,102,'center');x+=120;
+   const delta=r.delta==null?'—':`${r.delta>0?'+':''}${number(r.delta)}`;
+   text(delta,x+55,y+54,25,800,r.delta>0?'#087f45':r.delta<0?'#b13d39':ink,96,'center');x+=110;
+   if(changed){text(after.title,x+16,y+36,18,700,titleColor,252);changeBadge(x+16,y+48,demoted,titleColor);}
+   else text(after?.title??'—',x+16,y+53,18,600,titleColor,252);
+   rect(40,y+rowHeight-1,width-80,1,'#dfe6ee');
   });
-  if(!data.rows.length)text('暂无正式成绩',60,211);
-  const when=new Date(data.endAt).toLocaleString('zh-CN',{hour12:false});text(`正式比赛成绩 · ${when}`,40,height-25,14,400,'#111',width-80);
-  canvas.setAttribute('role','img');canvas.setAttribute('aria-label',`${data.title}，${data.rows.length} 位选手的逐题得分和 Rating 涨跌`);return canvas;
+  if(!data.rows.length)text('暂无正式成绩',60,tableY+108);
+  const when=new Date(data.endAt).toLocaleString('zh-CN',{hour12:false});text(when,40,height-27,15,500,ink,width-80);
+  canvas.setAttribute('role','img');canvas.setAttribute('aria-label',`${data.title}，${data.rows.length} 位选手的逐题得分、赛后 Rating、涨跌和称号变化`);return canvas;
  }
  async function open(base,domain,id){
   if(active?.isConnected){active.focus();return;}
