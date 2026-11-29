@@ -5,7 +5,7 @@
  let active;
  const number=v=>v==null?'—':Number.isInteger(v)?String(v):Number(v).toFixed(2);
  function alphabet(n){let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;}
- async function canvasFor(data){
+ async function canvasFor(data,anonymous=false){
   await document.fonts.ready;
   const cols=[['名次',84],['选手',280],...data.problems.map((p,i)=>[alphabet(i),86]),['总分',112],['Rating',120],['涨跌',110],['称号',284]];
   const width=cols.reduce((s,c)=>s+c[1],0)+80,rowHeight=90;
@@ -35,15 +35,15 @@
    text(demoted?'降级':'晋级',x+29,y+19,14,700,color,40);
   }
   const ink='#15283b',gold='#e2b44d';
-  rect(0,0,width,headerHeight,ink);rect(40,34,5,28,gold);
+  const headerFill=g.createLinearGradient(0,0,width,headerHeight);headerFill.addColorStop(0,'#f4f8fc');headerFill.addColorStop(1,'#e7f1fb');rect(0,0,width,headerHeight,headerFill);rect(0,headerHeight-3,width,3,'#85b2da');rect(40,34,5,28,gold);
   const badge=data.rated?'Rated':'Unrated';rect(58,32,data.rated?88:108,32,data.rated?'#128451':'#40536a');
   text(badge,72,55,18,700,'#fff');
-  text(`${data.difficulty}  /  ${data.ratingStatus}`,data.rated?164:184,55,18,500,'#fff',width-240);
-  titleLines.forEach((line,i)=>text(line,52,112+i*48,38,700,'#fff',width-104));
-  text(`${data.top?`前 ${data.top} 名`:'全部选手'}  ·  共 ${data.total} 人`,52,headerHeight-24,17,500,'#fff',width-104);
+  text(`${data.difficulty}  /  ${data.ratingStatus}`,data.rated?164:184,55,18,500,ink,width-240);
+  titleLines.forEach((line,i)=>text(line,52,112+i*48,38,700,ink,width-104));
+  text(`${data.top?`前 ${data.top} 名`:'全部选手'}  ·  共 ${data.total} 人`,52,headerHeight-24,17,500,ink,width-104);
   rect(40,tableY,width-80,54,'#edf2f7');let x=40;
   const totalIndex=data.problems.length+2;
-  for(let i=0;i<cols.length;i++){const [label,w]=cols[i];if(i===totalIndex)rect(x,tableY,w,54,ink);text(label,i===1||i===cols.length-1?x+16:x+w/2,tableY+34,16,600,i===totalIndex?'#fff':ink,w-24,i===1||i===cols.length-1?'left':'center');x+=w;}
+  for(let i=0;i<cols.length;i++){const [label,w]=cols[i];if(i===totalIndex)rect(x,tableY,w,54,'#dbeafb');text(label,i===1||i===cols.length-1?x+16:x+w/2,tableY+34,16,600,ink,w-24,i===1||i===cols.length-1?'left':'center');x+=w;}
   data.rows.forEach((r,index)=>{
    const y=tableY+54+index*rowHeight,podium=r.rank>=1&&r.rank<=3,accent=['',gold,'#8295ac','#b87a54'][r.rank];
    rect(40,y,width-80,rowHeight,index%2?'#f6f8fb':'#fff');
@@ -51,7 +51,7 @@
    let x=40;
    if(podium){rect(x+18,y+24,46,42,r.rank===1?'#fff0c9':r.rank===2?'#e6ecf3':'#f3e5db');text(r.rank,x+41,y+54,28,800,ink,42,'center');}
    else text(r.rank,x+42,y+54,23,700,ink,60,'center');
-   x+=cols[0][1];const nameLines=lines(r.name,cols[1][1]-32,19,600);nameLines.forEach((line,i)=>text(line,x+16,y+(nameLines.length>1?37:53)+i*25,19,600,ink,cols[1][1]-32));x+=cols[1][1];
+   x+=cols[0][1];const nameLines=lines(anonymous?`选手${index+1}`:r.name,cols[1][1]-32,19,600);nameLines.forEach((line,i)=>text(line,x+16,y+(nameLines.length>1?37:53)+i*25,19,600,ink,cols[1][1]-32));x+=cols[1][1];
    data.problems.forEach((p,i)=>{text(number(r.scores[i]),x+43,y+53,20,r.scores[i]===p.fullScore?700:400,r.scores[i]===p.fullScore?'#087f45':ink,70,'center');x+=86;});
    rect(x,y,112,rowHeight,podium?'#e7f0fa':'#eff4fa');text(number(r.score),x+56,y+56,29,800,ink,98,'center');x+=112;
    const after=r.afterTitle,before=r.beforeTitle,changed=after&&before&&after.key!==before.key,demoted=changed&&after.min<before.min;
@@ -65,17 +65,17 @@
   });
   if(!data.rows.length)text('暂无正式成绩',60,tableY+108);
   const when=new Date(data.endAt).toLocaleString('zh-CN',{hour12:false});text(when,40,height-27,15,500,ink,width-80);
-  canvas.setAttribute('role','img');canvas.setAttribute('aria-label',`${data.title}，${data.rows.length} 位选手的逐题得分、赛后 Rating、涨跌和称号变化`);return canvas;
+  canvas.setAttribute('role','img');canvas.setAttribute('aria-label',`${data.title}，${anonymous?'匿名榜单，':''}${data.rows.length} 位选手的逐题得分、赛后 Rating、涨跌和称号变化`);return canvas;
  }
  async function open(base,domain,id){
   if(active?.isConnected){active.focus();return;}
   const d=el('dialog',undefined,'sms-standings-dialog'),header=el('header'),h=el('h2','榜单图片'),close=el('button','×','link');close.type='button';close.setAttribute('aria-label','关闭');close.onclick=()=>d.close();header.append(h,close);
-  const toolbar=el('div',undefined,'sms-standings-toolbar'),label=el('label','榜单范围'),select=el('select',undefined,'select');select.setAttribute('aria-label','榜单范围');for(const [v,t]of [[3,'前 3 名'],[5,'前 5 名'],[10,'前 10 名'],[20,'前 20 名'],[50,'前 50 名'],[100,'前 100 名'],[0,'全部选手'],['custom','自定义名次']]){const o=el('option',t);o.value=v;select.append(o);}select.value='10';label.append(select);const custom=el('input',undefined,'textbox');custom.type='number';custom.min='1';custom.max='500';custom.value='10';custom.hidden=true;custom.setAttribute('aria-label','自定义前几名');label.append(custom);const status=el('span');status.setAttribute('role','status');toolbar.append(label,status);
+  const toolbar=el('div',undefined,'sms-standings-toolbar'),label=el('label','榜单范围'),select=el('select',undefined,'select');select.setAttribute('aria-label','榜单范围');for(const [v,t]of [[3,'前 3 名'],[5,'前 5 名'],[10,'前 10 名'],[20,'前 20 名'],[50,'前 50 名'],[100,'前 100 名'],[0,'全部选手'],['custom','自定义名次']]){const o=el('option',t);o.value=v;select.append(o);}select.value='10';label.append(select);const custom=el('input',undefined,'textbox');custom.type='number';custom.min='1';custom.max='500';custom.value='10';custom.hidden=true;custom.setAttribute('aria-label','自定义前几名');label.append(custom);const status=el('span');status.setAttribute('role','status');const anonymousLabel=el('label',undefined,'sms-standings-anonymous'),anonymous=el('input');anonymous.type='checkbox';anonymousLabel.append(anonymous,document.createTextNode('匿名模式'));toolbar.append(label,anonymousLabel,status);
   const notice=el('p',undefined,'sms-bulk-error');notice.setAttribute('role','alert');notice.hidden=true;const preview=el('div',undefined,'sms-standings-preview');const footer=el('footer'),save=el('button','保存 PNG 图片','primary rounded button');save.type='button';save.disabled=true;footer.append(save);d.append(header,toolbar,notice,preview,footer);active=d;document.body.append(d);d.showModal();let serial=0,current,controller;
-  async function load(){const request=++serial;controller?.abort();const top=select.value==='custom'?Number(custom.value):Number(select.value);if(!Number.isSafeInteger(top)||top<0||top>500||select.value==='custom'&&top===0){current=null;preview.replaceChildren();status.textContent='';save.disabled=true;notice.textContent='请输入 1–500 的整数名次';notice.hidden=false;return;}controller=new AbortController();save.disabled=true;notice.hidden=true;status.textContent='正在生成…';preview.setAttribute('aria-busy','true');try{
-   const response=await fetch(`${base}/${encodeURIComponent(domain)}/${encodeURIComponent(id)}/standings?top=${top}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});const value=await response.json();if(!response.ok||!value.data)throw Error(value.message||'榜单读取失败');const canvas=await canvasFor(value.data);if(request!==serial||!d.open)return;current={canvas,data:value.data};preview.replaceChildren(canvas);status.textContent=`${value.data.ratingStatus} · ${value.data.rows.length} 人`;save.disabled=false;
+  async function load(){const request=++serial,anonymize=anonymous.checked;controller?.abort();current=null;preview.replaceChildren();const top=select.value==='custom'?Number(custom.value):Number(select.value);if(!Number.isSafeInteger(top)||top<0||top>500||select.value==='custom'&&top===0){current=null;preview.replaceChildren();status.textContent='';save.disabled=true;notice.textContent='请输入 1–500 的整数名次';notice.hidden=false;preview.removeAttribute('aria-busy');return;}controller=new AbortController();save.disabled=true;notice.hidden=true;status.textContent='正在生成…';preview.setAttribute('aria-busy','true');try{
+   const response=await fetch(`${base}/${encodeURIComponent(domain)}/${encodeURIComponent(id)}/standings?top=${top}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});const value=await response.json();if(!response.ok||!value.data)throw Error(value.message||'榜单读取失败');const canvas=await canvasFor(value.data,anonymize);if(request!==serial||!d.open)return;current={canvas,data:value.data,anonymous:anonymize};preview.replaceChildren(canvas);status.textContent=`${value.data.ratingStatus} · ${value.data.rows.length} 人`;save.disabled=false;
   }catch(error){if(error.name==='AbortError')return;if(request!==serial)return;current=null;preview.replaceChildren();notice.textContent=error.message;notice.hidden=false;status.textContent='';}finally{if(request===serial)preview.removeAttribute('aria-busy');}}
-  select.onchange=()=>{custom.hidden=select.value!=='custom';load();};custom.onchange=load;save.onclick=async()=>{if(!current)return;save.disabled=true;try{await load();if(!current||!d.open)return;const blob=await new Promise(resolve=>current.canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('图片生成失败，请缩小榜单范围');const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=`${current.data.title.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,80)}-榜单.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){notice.textContent=error.message;notice.hidden=false;}finally{save.disabled=!current;}};
+  select.onchange=()=>{custom.hidden=select.value!=='custom';load();};custom.onchange=load;anonymous.onchange=load;save.onclick=async()=>{if(!current)return;save.disabled=true;try{await load();if(!current||!d.open)return;const snapshot=current,request=serial;const blob=await new Promise(resolve=>snapshot.canvas.toBlob(resolve,'image/png'));if(request!==serial||current!==snapshot||!d.open)return;if(!blob)throw Error('图片生成失败，请缩小榜单范围');const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=`${snapshot.data.title.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,80)}-${snapshot.anonymous?'匿名榜单':'榜单'}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){notice.textContent=error.message;notice.hidden=false;}finally{save.disabled=!current||preview.getAttribute('aria-busy')==='true';}};
   d.addEventListener('close',()=>{active=null;++serial;controller?.abort();d.remove();});await load();
  }
  globalThis.SmsStandingsImage={open};
