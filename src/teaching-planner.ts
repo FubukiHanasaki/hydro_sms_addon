@@ -40,12 +40,12 @@ export class TeachingPlanner {
   const b=object(value);this.org.fields(b,['version','effectiveFrom','entries']);const version=revision(b.version),effectiveFrom=date(b.effectiveFrom);
   return this.org.locked('__sms_teaching__',async verify=>{
    const ctx=await this.context(actor,domainId);domainId=ctx.domain._id;await this.students.requireAction(actor,'courses.update',[domainId]);await this.students.requireAction(actor,'courses.read',[domainId]);
-   const detail=await this.org.classDetail(actor,domainId),allowed=new Set(detail.students.map(s=>s.hydroUid)),old=await this.rosters.findOne({_id:domainId});if((old?.version??0)!==version)fail('班级应到安排已更新，请重新载入',409);
+   const detail=await this.org.classDetail(actor,domainId),allowed=new Set(detail.students.map(s=>s.hydroUid)),old=await this.rosters.findOne({_id:domainId});if((old?.version??0)!==version)fail('长期请假安排已更新，请重新载入',409);
    if(!Array.isArray(b.entries)||!b.entries.length||b.entries.length>1000)fail('应到安排无效');const seen=new Set<number>(),entries=structuredClone(old?.entries??[]);
    for(const value of b.entries as unknown[]){const row=object(value);this.org.fields(row,['uid','expectation']);const uid=positiveInt(row.uid);if(!allowed.has(uid)||seen.has(uid))fail('名单重复或学生不属于本班');seen.add(uid);if(!['expected','long-leave'].includes(String(row.expectation)))fail('应到安排无效');let entry=entries.find(e=>e.uid===uid);if(!entry){entry={uid,changes:[]};entries.push(entry);}entry.changes=entry.changes.filter(c=>c.from!==effectiveFrom).concat({from:effectiveFrom,expectation:row.expectation as Expectation}).sort((a,b)=>a.from.localeCompare(b.from));}
    await verify();await this.students.requireAction(actor,'courses.update',[domainId]);
    const next:Roster={_id:domainId,version:version+1,entries,updatedAt:new Date(),updatedBy:actor};
-   await this.students.mutation(actor,'courses.roster-state',domainId,['uid','expectation','effectiveFrom'],async()=>{if(old){const result=await this.rosters.replaceOne({_id:domainId,version},next);if(!result.matchedCount)fail('班级应到安排已更新，请重新载入',409);}else await this.rosters.insertOne(next);});
+   await this.students.mutation(actor,'courses.roster-state',domainId,['uid','expectation','effectiveFrom'],async()=>{if(old){const result=await this.rosters.replaceOne({_id:domainId,version},next);if(!result.matchedCount)fail('长期请假安排已更新，请重新载入',409);}else await this.rosters.insertOne(next);});
    return {saved:true,version:next.version};
   });
  }
@@ -201,7 +201,7 @@ export class TeachingPlanner {
    const teacherUid=old?.teacherUid===b.teacherUid?positiveInt(b.teacherUid,'教师 UID'):await this.teacher(domainId,b.teacherUid),detail=await this.org.classDetail(actor,domainId),allowed=new Set([...detail.students.map(s=>s.hydroUid),...(old?.attendance.map(a=>a.uid)??[])]);
    if(!Array.isArray(b.attendance)||b.attendance.length>1000)return fail('考勤名单无效');
    const external=await this.students.authorization.can(actor,'courses.roster',[domainId]);if(external){const policy=await this.students.studentPolicy(actor),filter=readFilter(policy,actor);const extra=await this.students.students.find(filter,{projection:{hydroUid:1}}).toArray();extra.forEach(s=>{if(s.hydroUid)allowed.add(s.hydroUid);});}
-   const roster=await this.rosterAt(domainId,dateValue);if(!old&&b.rosterVersion!==undefined&&b.rosterVersion!==roster.version)fail('班级应到安排已更新，请重新载入名单',409);
+   const roster=await this.rosterAt(domainId,dateValue);if(!old&&b.rosterVersion!==undefined&&b.rosterVersion!==roster.version)fail('长期请假安排已更新，请重新载入名单',409);
    const seen=new Set<number>(),attendance=b.attendance.map(v=>{const a=object(v);this.org.fields(a,['uid','status','remark','expectation']);const uid=positiveInt(a.uid);if(seen.has(uid)||!allowed.has(uid))fail('名单重复或学生不属于本班');seen.add(uid);const previous=old?.attendance.find(r=>r.uid===uid),expectation=previous?(previous.expectation??'expected'):(roster.states.get(uid)??'expected');if(a.expectation!==undefined&&a.expectation!==expectation)fail('应到安排已变化，请重新载入课程名单',409);const status=text(a.status,10,'考勤');if(!ATTENDANCE.includes(status))fail('考勤状态无效');if(expectation==='long-leave'&&status)fail('长期请假学生不登记到课、请假或旷课状态');return {uid,status,remark:text(a.remark??'',500,'考勤备注'),...expectation==='long-leave'?{expectation}:{}};});
    if(old?.attendance.some(a=>(a.status||a.expectation==='long-leave')&&!seen.has(a.uid)))fail('不能遗漏已有考勤记录');
    if(!old)for(const student of detail.students)if(student.hydroUid&&!seen.has(student.hydroUid)&&roster.states.get(student.hydroUid)==='long-leave')attendance.push({uid:student.hydroUid,status:'',remark:'',expectation:'long-leave'});
