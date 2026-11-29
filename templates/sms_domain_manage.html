@@ -1,17 +1,11 @@
 {% extends "layout/basic.html" %}
 {% block content %}
-<link rel="stylesheet" href="/sms-addon/panel.css?build=domain-manage-20261117">
-<link rel="stylesheet" href="/sms-addon/domain-manage.css?build=domain-workspace-20261129">
+<link rel="stylesheet" href="/sms-addon/panel.css?build=management-layout-compact-20261129">
+<link rel="stylesheet" href="/sms-addon/domain-manage.css?build=management-layout-compact-20261129">
 <div id="sms-app" class="row sms-shell sms-domain-manage" data-manage-domain="{{ smsManageDomain }}" data-me="{{ smsMe }}" data-api="{{ smsApi }}" data-classes="{{ smsClasses }}" data-domains="{{ smsDomains }}" data-users="{{ smsUsers }}">
   <main class="medium-9 columns sms-main">
     {% include "partials/sms_domain_workspace.html" %}
     <section class="section visible">
-      <div class="section__body sms-domain-context">
-        <label for="sms-domain-select">当前子域</label>
-        <select id="sms-domain-select" class="select">
-          {% for domain in smsManageDomains %}<option value="{{ domain._id }}"{% if domain._id == smsManageDomain %} selected{% endif %}>{{ domain.name }} ({{ domain._id }})</option>{% endfor %}
-        </select>
-      </div>
       <div class="section__body sms-domain-notices"><p id="sms-domain-notice" role="alert" hidden></p><p id="sms-domain-status" role="status" aria-live="polite">加载中…</p></div>
       <div id="sms-domain-profile-panel" role="tabpanel" aria-labelledby="sms-domain-tab-profile">
         <form id="sms-domain-profile-form">
@@ -55,7 +49,7 @@
   </aside>
 </div>
 <script src="/sms-addon/exports.js?v=20261022-quiet-exports" defer></script>
-<script src="/sms-addon/organization.js?build=bulletin-20261117" defer></script>
+<script src="/sms-addon/organization.js?build=management-layout-compact-20261129" defer></script>
 <script src="/sms-addon/bulletin-editor.js?build=polish-20261117" defer></script>
-<script src="/sms-addon/domain-manage.js?build=workspace-20261129" defer></script>
+<script src="/sms-addon/domain-manage.js?build=fixed-domain-20261129" defer></script>
 {% endblock %}

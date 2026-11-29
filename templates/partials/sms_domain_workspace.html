@@ -1,6 +1,6 @@
 {% if smsWorkspace %}
 <section class="section visible sms-domain-workspace">
-  <div class="section__header"><h2 class="section__title">管理域 · {{ smsWorkspace.name }}</h2><div class="section__tools"><a href="{{ smsWorkspace.home }}" class="link">进入子域 ↗</a></div></div>
+  <div class="section__header"><h1 class="section__title">管理域 · {{ smsWorkspace.name }}</h1><div class="section__tools"><a href="{{ smsWorkspace.home }}" class="link">进入子域 ↗</a></div></div>
   <nav class="section__body sms-domain-workspace-nav" aria-label="子域业务管理">
     <a href="{{ smsWorkspace.url }}#profile" id="sms-domain-tab-profile" data-domain-view="profile">域资料</a>
     <a href="{{ smsWorkspace.url }}#members" id="sms-domain-tab-members" data-domain-view="members">成员管理</a>

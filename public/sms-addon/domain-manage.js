@@ -27,8 +27,6 @@
     $('sms-domain-share-field').hidden = !identity.admin;
     $('sms-domain-save').hidden = !(value.canEdit || value.canEditBulletin); $('sms-domain-save').disabled = !(value.canEdit || value.canEditBulletin);
     $('sms-domain-name').textContent = value.name;
-    const option = [...$('sms-domain-select').options].find(option => option.value === value.domainId);
-    if (option) option.textContent = `${value.name} (${value.domainId})`;
     $('sms-domain-teachers').textContent = value.teachers.map(teacher => teacher.displayName || teacher.name || teacher.username).join('、') || '—';
     $('sms-domain-count').textContent = value.memberCount === undefined ? '—' : `${value.memberCount} 人`;
     baseline = snapshot();
@@ -53,10 +51,6 @@
   }
   window.addEventListener('hashchange', () => view(requestedTab()));
   window.addEventListener('popstate', () => view(requestedTab()));
-  $('sms-domain-select').addEventListener('change', event => {
-    if (dirty() && !confirm('有未保存的修改，确认切换子域？')) { event.target.value = app.dataset.manageDomain; return; }
-    navigating = true; location.assign(`/d/${encodeURIComponent(event.target.value)}/sms/domain${location.hash}`);
-  });
   window.addEventListener('beforeunload', event => { if (app.isConnected && !navigating && dirty()) { event.preventDefault(); event.returnValue = ''; } });
   $('sms-domain-reload').addEventListener('click', reload);
   // This form owns its in-flight lock. Hydro's delegated five-second click

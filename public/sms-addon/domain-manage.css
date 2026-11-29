@@ -5,9 +5,6 @@
 .sms-domain-tabs { display: flex; align-items: center; gap: 22px; }
 .sms-domain-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 0; font: inherit; color: inherit; cursor: pointer; }
 .sms-domain-tabs button[aria-selected="true"] { font-weight: bold; border-bottom-color: currentColor; }
-.sms-domain-context { display: flex; gap: 16px; align-items: center; padding-bottom: 0; }
-.sms-domain-context label { margin: 0; white-space: nowrap; }
-.sms-domain-context .select { flex: 1; min-width: 0; width: 100%; max-width: 100%; margin: 0; }
 .sms-domain-notices { padding-top: 0; padding-bottom: 0; }
 .sms-domain-notices p { margin: 16px 0 0; line-height: 1.6; overflow-wrap: anywhere; }
 .sms-domain-notices p:empty { display: none; }
@@ -83,11 +80,9 @@
 @media(max-width:767px) {
   #sms-app.sms-domain-manage .sms-domain-heading { gap: 12px 20px; }
   .sms-domain-heading .section__tools { width: 100%; margin: 0; }
-  .sms-domain-context { flex-direction: column; align-items: stretch; gap: 8px; }
   .sms-domain-manage .sms-field textarea.textbox { min-height: 220px; }
   .sms-domain-manage .sms-member-toolbar { flex-wrap: wrap; }
   .sms-domain-manage .sms-member-toolbar > label { flex-basis: 100%; }
-  .sms-domain-manage .sms-member-toolbar-actions { margin-bottom: 12px; }
   .sms-bulletin-heading { padding: 12px; gap: 10px; }
   .sms-bulletin-heading label { font-size: 15px; }
   .sms-bulletin-views .tool-button { padding-inline: 9px; }

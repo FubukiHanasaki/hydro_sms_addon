@@ -102,7 +102,6 @@ export async function apply(ctx: Context) {
       this.response.body = {
         smsWorkspace:await domainWorkspace(this,this.domain._id),
         smsManageDomain: this.domain._id,
-        smsManageDomains: await organization.managementDomains(this.user._id),
         smsMe: this.url('sms_api_me', { domainId: 'system' }), smsApi: this.url('sms_api_students', { domainId: 'system' }),
         smsClasses: this.url('sms_api_classes', { domainId: 'system' }), smsDomains: this.url('sms_api_domains', { domainId: 'system' }), smsUsers: this.url('sms_api_users', { domainId: 'system' }),
       };

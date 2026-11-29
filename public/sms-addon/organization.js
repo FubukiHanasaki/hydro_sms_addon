@@ -104,8 +104,9 @@
     const list = el('div', 'sms-member-list'); list.id = 'sms-member-list'; root.append(list);
     const pager = $(embedded ? 'sms-domain-pagination' : 'sms-org-pagination'); pager.hidden = false;
     if (editable) {
-      const add = el('div', 'sms-member-add'); const addQuery = field(add, 'account-query', '添加已有 Hydro 账号'); addQuery.placeholder = '输入用户名或 UID'; addQuery.type = 'search';
-      const kind = field(add, 'member-kind', '身份', 'member', [['member','普通成员'],...(me.scopes['classes.teachers']===null||me.scopes['classes.teachers'].includes(c.domainId)?[['teacher','任课教师']]:[]),['student',id==='system'?'学生':'学生（需档案）']]);
+      const add = el('div', 'sms-member-add'), inputs = el('div', 'sms-member-add-fields'); add.append(inputs);
+      const addQuery = field(inputs, 'account-query', 'Hydro 账号'); addQuery.placeholder = '输入用户名或 UID'; addQuery.type = 'search';
+      const kind = field(inputs, 'member-kind', '身份', 'member', [['member','普通成员'],...(me.scopes['classes.teachers']===null||me.scopes['classes.teachers'].includes(c.domainId)?[['teacher','任课教师']]:[]),['student',id==='system'?'学生':'学生（需档案）']]);
       const results = el('div', 'sms-account-results'); results.id = 'sms-member-account-results';
       const selected = el('p', 'help-text'); selected.id = 'sms-member-selected'; let selectedUser = null;
       const confirm = button('确认添加', async () => {
@@ -113,7 +114,6 @@
         try { await api(`${app.dataset.domains}/${encodeURIComponent(id)}/members`, { uid: selectedUser.uid, joined: true, kind: kind.value, version }); addQuery.value = ''; selectedUser = null; selected.textContent = ''; results.replaceChildren(); await loadClasses(); await load(); }
         catch (e) { await load(); throw e; } finally { busy = false; confirm.toggleAttribute('data-disabled', !selectedUser); confirm.disabled = !selectedUser; }
       }, 'primary rounded button'); confirm.id = 'sms-member-confirm-add'; confirm.disabled = true; confirm.setAttribute('data-disabled', '');
-      const controls = el('div', 'sms-member-add-actions'); const addActions = el('div', 'sms-org-actions');
       const file = el('input'); file.type = 'file'; file.accept = '.xlsx,.csv'; file.hidden = true; file.setAttribute('aria-label', '导入成员文件');
       const preview = el('section', 'sms-member-import'); preview.hidden = true; preview.setAttribute('aria-label', '成员导入预览');
       const importBase = `${app.dataset.domains}/${encodeURIComponent(id)}/member-import`; let batchId = ''; let uploading = false;
@@ -146,7 +146,7 @@
       });
       importButton.title = '第一行表头为 UID，支持 XLSX / CSV，每次最多 200 人';
       if (!embedded) $('sms-org-dialog').addEventListener('close', () => { cancelPreview().catch(() => {}); }, { once: true });
-      addActions.append(importButton, confirm); controls.append(selected, addActions); add.append(results, controls, file); root.prepend(add); add.after(preview);
+      const addButtons = el('div', 'sms-member-add-buttons'); addButtons.append(confirm, importButton); inputs.append(addButtons); add.append(results, selected, file); root.prepend(add); add.after(preview);
 
       let timer; let accountRequest = 0;
       const search = async () => { const current = ++accountRequest; if (!addQuery.value.trim()) { results.replaceChildren(); return; } const url = new URL(app.dataset.users, location.origin); url.search = new URLSearchParams({ q: addQuery.value.trim(), classId:id }); const users = await api(url); if (current !== accountRequest || activeDialog !== dialogSerial) return;
