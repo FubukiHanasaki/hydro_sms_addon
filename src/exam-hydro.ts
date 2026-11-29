@@ -196,6 +196,7 @@ export function installExams(ctx:Context,exams:ExamService){
   const existing=id?await exams.exams.findOne({_id:exams.key(h.domain._id,id)}):null;
   const b=h.context.request.body??{};
   if(typeof b.operation!=='string')throw new ValidationError('操作格式无效');
+  if(b.operation==='update'&&!['oi','ioi','strictioi','acm'].includes(b.rule)){if(existing)throw new ValidationError('已关联模拟赛的比赛不支持此赛制');return;}
   if(id&&b.operation==='delete'&&await exams.deletionProtected(h.domain._id,id))throw new ValidationError('已纳入模拟赛管理的比赛不能直接删除，请在模拟赛管理中归档');
   if(id&&!existing&&!Object.hasOwn(b,'smsVersion'))return;
   if(existing)try{await exams.require(h.user._id,existing,'exams.update');}catch(err){if(err instanceof SmsError)throw new ForbiddenError();throw err;}

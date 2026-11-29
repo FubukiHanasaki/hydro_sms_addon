@@ -52,7 +52,7 @@
    if(podium){rect(x+18,y+24,46,42,r.rank===1?'#fff0c9':r.rank===2?'#e6ecf3':'#f3e5db');text(r.rank,x+41,y+54,28,800,ink,42,'center');}
    else text(r.rank,x+42,y+54,23,700,ink,60,'center');
    x+=cols[0][1];const nameLines=lines(anonymous?`选手${index+1}`:r.name,cols[1][1]-32,19,600);nameLines.forEach((line,i)=>text(line,x+16,y+(nameLines.length>1?37:53)+i*25,19,600,ink,cols[1][1]-32));x+=cols[1][1];
-   data.problems.forEach((p,i)=>{text(number(r.scores[i]),x+43,y+53,20,r.scores[i]===p.fullScore?700:400,r.scores[i]!=null&&p.medianScore!=null&&r.scores[i]<p.medianScore?'#b13d39':r.scores[i]===p.fullScore?'#087f45':ink,70,'center');x+=86;});
+   data.problems.forEach((p,i)=>{text(number(r.scores[i]),x+43,y+53,20,r.scores[i]===p.fullScore||r.scores[i]!=null&&p.medianScore!=null&&r.scores[i]<p.medianScore?700:400,r.scores[i]!=null&&p.medianScore!=null&&r.scores[i]<p.medianScore?'#b13d39':r.scores[i]===p.fullScore?'#087f45':ink,70,'center');x+=86;});
    rect(x,y,112,rowHeight,podium?'#e7f0fa':'#eff4fa');text(number(r.score),x+56,y+56,29,800,ink,98,'center');x+=112;
    const after=r.afterTitle,before=r.beforeTitle,changed=after&&before&&after.key!==before.key,demoted=changed&&after.min<before.min;
    const titleColor=after?(demoted?soften(after.color):after.color):ink;
