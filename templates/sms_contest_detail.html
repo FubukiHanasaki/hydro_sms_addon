@@ -2,7 +2,7 @@
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/panel.css?v=domain-workspace-20261129">
 <link rel="stylesheet" href="/sms-addon/contest-visibility.css?v=20261122">
-<link rel="stylesheet" href="/sms-addon/standings-image.css?v=light-anonymous-20261129">
+<link rel="stylesheet" href="/sms-addon/standings-image.css?v=stable-preview-20261129">
 {{ super() }}
 <div class="section__body sms-exam-native" id="sms-exam-native" data-api="{{ smsExamsApi }}" data-domain="{{ smsExam.domainId }}" data-contest="{{ smsExam.contestId }}" role="group" aria-label="模拟赛信息" hidden>
   <div class="sms-exam-native-bar">
@@ -12,6 +12,6 @@
   {% if smsExam.remark %}<p class="sms-exam-remark">{{ smsExam.remark }}</p>{% endif %}
   <div id="sms-exam-native-error" role="alert"></div>
 </div>
-<script src="/sms-addon/standings-image.js?v=light-anonymous-20261129" defer></script>
+<script src="/sms-addon/standings-image.js?v=stable-preview-20261129" defer></script>
 <script src="/sms-addon/exams.js?v=standings-20261129" defer></script>
 {% endblock %}

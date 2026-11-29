@@ -108,7 +108,10 @@ export class ExamService {
   const freshConfig=await this.db.collection('sms_rating_contests').findOne({_id:e._id as any});
   if((await this.rating.head()).revision!==head.revision||(freshConfig?.version??0)!==(config?.version??0)||(freshConfig?.resultVersion??0)!==(config?.resultVersion??0)||!!freshConfig?.enabled!==!!config?.enabled)throw new SmsError(409,'成绩或 Rating 已更新，请重新生成榜单');
   await this.students.audit(actor,'exams.standings.export',e._id,['score','rating']);
-  return {title:c.title,domainId:e.domainId,contestId:e.contestId,endAt:c.endAt,generatedAt:new Date(),difficulty:config?.difficulty??'CSP-J',rated:!!config?.enabled,ratingStatus:valid?'已结算':config?.enabled?'待核验':'Unrated',total:official.length,top,problems:c.pids.map((pid:number)=>({pid,fullScore:c.rule==='acm'?1:c.score?.[pid]??100})),rows};
+  return {title:c.title,domainId:e.domainId,contestId:e.contestId,endAt:c.endAt,generatedAt:new Date(),difficulty:config?.difficulty??'CSP-J',rated:!!config?.enabled,ratingStatus:valid?'已结算':config?.enabled?'待核验':'Unrated',total:official.length,top,problems:c.pids.map((pid:number,index:number)=>{
+   const scores=official.map(r=>r.scores[index]).filter((s):s is number=>typeof s==='number'&&Number.isFinite(s)).sort((a,b)=>a-b),mid=Math.floor(scores.length/2);
+   return {pid,fullScore:c.rule==='acm'?1:c.score?.[pid]??100,medianScore:scores.length?(scores.length%2?scores[mid]:(scores[mid-1]+scores[mid])/2):null};
+  }),rows};
  }
  async editor(actor:number,domainId:string,contestId?:string){
   await this.requireReady();const e=contestId?await this.exams.findOne({_id:this.key(domainId,contestId)}):null;

@@ -5,3 +5,15 @@
 .theme--dark .sms-standings-dialog{background:#20252b;color:inherit}
 
 .sms-standings-toolbar input[type=checkbox]{width:auto;min-height:0;margin:0}.sms-standings-toolbar .sms-standings-anonymous{gap:8px;cursor:pointer;white-space:nowrap}
+
+.sms-standings-dialog{height:min(900px,92vh)}
+.sms-standings-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;flex-shrink:0}
+.sms-standings-toolbar .sms-standings-range{display:flex;flex-direction:column;align-items:stretch;gap:6px;max-width:420px;min-width:0}
+.sms-standings-range-controls{display:flex;align-items:center;gap:10px;min-width:0}
+.sms-standings-range-controls select,.sms-standings-range-controls input{box-sizing:border-box;height:40px;min-height:40px;margin:0;line-height:normal;align-self:center}
+.sms-standings-range-controls select{flex:1;min-width:0;width:0}
+.sms-standings-range-controls input{flex:0 0 90px;width:90px}
+.sms-standings-toolbar .sms-standings-anonymous,.sms-standings-toolbar [role=status]{display:flex;align-items:center;min-height:40px}
+.sms-standings-preview{flex:1;min-height:0;overflow:auto;overflow-anchor:none}
+.sms-standings-preview.sms-standings-concealed canvas{visibility:hidden}
+@media(max-width:640px){.sms-standings-toolbar{grid-template-columns:1fr auto;gap:8px 16px}.sms-standings-toolbar .sms-standings-range{grid-column:1/-1;max-width:none}}
