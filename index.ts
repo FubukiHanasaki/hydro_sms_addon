@@ -59,6 +59,10 @@ export async function apply(ctx: Context) {
   const exams = new ExamService(ctx.db.db, service, organization, rating, examHost());
   await exams.init();
   installExams(ctx, exams);
+  let recoveringDeletions=false;
+  const recoverDeletions=async()=>{if(recoveringDeletions)return;recoveringDeletions=true;try{await exams.deletion.recover();}finally{recoveringDeletions=false;}};
+  ctx.on('app/started',recoverDeletions);
+  ctx.effect(()=>{const timer=setInterval(()=>void recoverDeletions().catch(e=>console.error('[sms-exam-delete]',e)),15000);timer.unref();return()=>clearInterval(timer);});
   installProblemPermissions(ctx, service);
   const studentImport = new StudentImportService(ctx.db.db, service, accounts, new HydroAccounts(ctx.db.db, (mail, username, password) => UserModel.create(mail, username, password, undefined, '127.0.0.1', PRIV.PRIV_DEFAULT)), rating);
   await studentImport.init();
@@ -244,6 +248,7 @@ export async function apply(ctx: Context) {
   }
   class SmsExamCandidatesHandler extends SmsApiHandler {async get(){await this.run(()=>exams.candidates(this.user._id,this.context.query.domainId));}}
   class SmsExamDetailHandler extends SmsApiHandler {async get(){await this.run(()=>exams.detail(this.user._id,this.context.params.domain,this.context.params.id));}async post(){await this.run(()=>exams.archive(this.user._id,this.context.params.domain,this.context.params.id,this.body()));}}
+  class SmsExamDeleteHandler extends SmsApiHandler {async get(){await this.run(()=>exams.deletion.preview(this.user._id,this.context.params.domain,this.context.params.id));}async post(){await this.run(()=>exams.deletion.confirm(this.user._id,this.context.params.domain,this.context.params.id,this.body()));}}
   class SmsExamReviewHandler extends SmsApiHandler {async post(){await this.run(async()=>{await exams.model(this.user._id,this.context.params.domain,this.context.params.id);return rating.reviewPreview(this.user._id,this.context.params.domain,this.context.params.id);});}}
   class SmsExamStandingsHandler extends SmsApiHandler {async get(){await this.run(()=>exams.standings(this.user._id,this.context.params.domain,this.context.params.id,this.context.query.top??10));}}
   class SmsExamReviewConfirmHandler extends SmsApiHandler {async post(){await this.run(async()=>{const p=await ctx.db.db.collection('sms_rating_reviews').findOne({_id:this.context.params.review as any,actor:this.user._id});if(!p)throw new SmsError(404,'核验预览不存在');await exams.model(this.user._id,p.domainId,p.contestId);return rating.reviewConfirm(this.user._id,this.context.params.review);});}}
@@ -252,6 +257,7 @@ export async function apply(ctx: Context) {
   ctx.Route('sms_api_exam_candidates','/sms/api/exams/candidates',SmsExamCandidatesHandler);
   ctx.Route('sms_api_exam_initialize','/sms/api/exams/initialize',SmsExamInitializeHandler);
   ctx.Route('sms_api_exam_review_confirm','/sms/api/exams/reviews/:review',SmsExamReviewConfirmHandler);
+  ctx.Route('sms_api_exam_delete','/sms/api/exams/:domain/:id/delete',SmsExamDeleteHandler);
   ctx.Route('sms_api_exam_detail','/sms/api/exams/:domain/:id',SmsExamDetailHandler);
   ctx.Route('sms_api_exam_review','/sms/api/exams/:domain/:id/review',SmsExamReviewHandler);
   ctx.Route('sms_api_exam_standings','/sms/api/exams/:domain/:id/standings',SmsExamStandingsHandler);

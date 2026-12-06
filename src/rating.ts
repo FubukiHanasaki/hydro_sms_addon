@@ -142,7 +142,7 @@ export class RatingService {
                     await this.changes.insertMany(changes);
                 if (summaries.size)
                     await this.summaries.insertMany([...summaries.values()]);
-                const published = await this.heads.updateOne({ _id: 'global', revision: head.revision, lock: token }, { $set: { generation, engine: this.engine.id, updatedAt: new Date() }, $inc: { revision: 1 }, $unset: { lock: '', lockUntil: '' } });
+                const published = await this.heads.updateOne({ _id: 'global', revision: head.revision, lock: token, lockUntil: {$gt:new Date()} }, { $set: { generation, engine: this.engine.id, updatedAt: new Date() }, $inc: { revision: 1 }, $unset: { lock: '', lockUntil: '' } });
                 if (!published.modifiedCount)
                     throw new SmsError(409, 'Rating 更新冲突，请重新提交');
                 this.invalidate();
@@ -185,6 +185,22 @@ export class RatingService {
         const result = await this.mutate(actor, 'rating.import', async () => [...map.values()], revision);
         return { ...result, received: records.length, added, duplicates: records.length - added };
     }
+    async removalPreview(key: string) {
+        const head = await this.head(), old = await this.allSources(head.generation);
+        const source = old.find(s => s.key === key), next = old.filter(s => s.key !== key);
+        if (!source && head.engine === this.engine.id) return {revision:head.revision,published:false,affected:0,changes:[]};
+        const projected = this.replay(next, 'delete-preview');
+        const current = await this.summaries.find({generation: head.generation}).toArray();
+        const before = new Map(current.map(s => [s.uid, s]));
+        const uids = new Set([...before.keys(), ...projected.summaries.keys()]);
+        const signature = (s: Summary | undefined) => JSON.stringify(s ? [s.rating,s.contests,s.peak,s.records] : null);
+        const changes = [...uids].filter(uid => signature(before.get(uid)) !== signature(projected.summaries.get(uid))).map(uid => {
+            const a=before.get(uid), b=projected.summaries.get(uid);
+            return {uid,before:a?.rating??0,after:b?.rating??0,delta:round((b?.rating??0)-(a?.rating??0),2),beforeRated:!!a,afterRated:!!b,beforeContests:a?.contests??0,afterContests:b?.contests??0};
+        });
+        if ((await this.head()).revision !== head.revision) throw new SmsError(409,'Rating 已更新，请重新预览');
+        return {revision:head.revision,published:!!source,affected:changes.length,changes};
+    }
     async configList(actor: number) {
         await this.students.requireAction(actor,'rating.configure');
         const head = await this.head();
@@ -217,8 +233,10 @@ export class RatingService {
             await this.students.requireAction(actor, 'exams.update', exam.classIds);
         }
         if (!DIFFICULTIES.includes(difficulty) || typeof enabled !== 'boolean') throw new SmsError(400, '比赛设置无效');
+        if (await this.db.collection('sms_exam_deletions').findOne({_id:`${domainId}:${contestId}` as any})) throw new SmsError(404,'比赛已删除或正在删除');
         // Serializes config writes with review publication.
         return this.mutate(actor, 'rating.configure', async old => {
+            if (await this.db.collection('sms_exam_deletions').findOne({_id:`${domainId}:${contestId}` as any})) throw new SmsError(404,'比赛已删除或正在删除');
             if (!await this.students.authorization.can(actor, 'rating.configure')) { const current = await this.db.collection('sms_exams').findOne({ _id: `${domainId}:${contestId}` as any }); if (!current) throw new SmsError(403, '没有比赛设置权限'); await this.students.requireAction(actor, 'exams.update', current.classIds); }
             const coll = this.db.collection('sms_rating_contests');
             const prior = await coll.findOne({ _id: `${domainId}:${contestId}` as any });
@@ -231,6 +249,7 @@ export class RatingService {
     async reviewPreview(actor: number, domainId: string, contestId: string) {
         if (!/^[a-f\d]{24}$/i.test(contestId)) throw new SmsError(400, '比赛 ID 无效');
         await this.students.authorization.requireAdmin(actor);
+        if (await this.db.collection('sms_exam_deletions').findOne({_id:`${domainId}:${contestId}` as any})) throw new SmsError(404,'比赛已删除或正在删除');
         const config = await this.db.collection('sms_rating_contests').findOne({ _id: `${domainId}:${contestId}` as any });
         if (!config) throw new SmsError(404, '请先设置比赛难度与 Rated 状态');
         const doc = await this.db.collection('document').findOne({ domainId, docType: 30, docId: (await import('mongodb')).ObjectId.createFromHexString(contestId) });
@@ -274,6 +293,7 @@ export class RatingService {
         try {
         const result = await this.mutate(actor, 'rating.review', async old => {
             await this.students.authorization.requireAdmin(actor);
+            if (await this.db.collection('sms_exam_deletions').findOne({_id:`${preview.domainId}:${preview.contestId}` as any})) throw new SmsError(409,'比赛已删除或正在删除');
             const config = await this.db.collection('sms_rating_contests').findOne({ _id: `${preview.domainId}:${preview.contestId}` as any });
             if (!config || (config.version ?? 0) !== preview.version || config.enabled !== preview.enabled || (config.resultVersion ?? 0) !== (preview.resultVersion ?? 0)) throw new SmsError(409, '比赛设置已变化，请重新核验');
             const fresh = await this.gateway!.snapshot(preview.domainId, preview.contestId, config.difficulty);

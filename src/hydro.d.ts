@@ -62,8 +62,9 @@ export const DomainModel: {
   setJoin(id: string, uid: number, join: boolean): Promise<unknown>;
 };
 
-export const ContestModel: { getMulti(domainId: string, query: any): import('mongodb').FindCursor<any>; getListStatus(domainId: string, uid: number, ids: import('mongodb').ObjectId[]): Promise<Record<string, any>>; get(domainId: string, id: import('mongodb').ObjectId): Promise<any>; getStatus(domainId: string, id: import('mongodb').ObjectId, uid: number): Promise<any>; getMultiStatus(domainId: string, query: any): any; RULES: Record<string, any>; canShowRecord: any; canShowSelfRecord: any; applyProjection: any; };
+export const ContestModel: { del(domainId:string,id:import('mongodb').ObjectId):Promise<void>; getMulti(domainId: string, query: any): import('mongodb').FindCursor<any>; getListStatus(domainId: string, uid: number, ids: import('mongodb').ObjectId[]): Promise<Record<string, any>>; get(domainId: string, id: import('mongodb').ObjectId): Promise<any>; getStatus(domainId: string, id: import('mongodb').ObjectId, uid: number): Promise<any>; getMultiStatus(domainId: string, query: any): any; RULES: Record<string, any>; canShowRecord: any; canShowSelfRecord: any; applyProjection: any; };
 export const ProblemModel: { get(domainId: string, pid: number): Promise<any> };
 export const PERM: { PERM_READ_RECORD_CODE: bigint; PERM_READ_RECORD_CODE_ACCEPT: bigint; PERM_VIEW: bigint; PERM_VIEW_RANKING: bigint; PERM_VIEW_CONTEST: bigint; PERM_VIEW_HIDDEN_CONTEST: bigint; PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: bigint; PERM_CREATE_CONTEST: bigint; PERM_EDIT_CONTEST: bigint; PERM_EDIT_CONTEST_SELF: bigint; PERM_CREATE_PROBLEM: bigint; PERM_EDIT_PROBLEM: bigint; PERM_EDIT_PROBLEM_SELF: bigint; PERM_REJUDGE_PROBLEM: bigint; PERM_REJUDGE: bigint; PERM_VIEW_PROBLEM: bigint; PERM_VIEW_PROBLEM_HIDDEN: bigint };
 export const RecordModel: any;
+export const DiscussionModel: any;
 export const StorageModel: import('./domain-materials').MaterialStorage;

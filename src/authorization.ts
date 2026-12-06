@@ -10,7 +10,7 @@ export const MODULES = {
  teachers: ['教师档案',{read:'查看基本资料',sensitive:'查看联系资料',create:'创建',update:'修改'}],
  schedules: ['排课管理',{read:'查看',create:'创建计划',update:'修改计划',adjust:'调课停课与补课',batch:'批量排课',export:'导出'}],
  courses: ['课程与考勤',{read:'查看',create:'登记课程',update:'修改课程与考勤',link:'关联已有课程',roster:'补充班外学生',export:'导出'}],
- exams: ['模拟赛管理',{read:'查看',create:'关联比赛',update:'修改比赛信息',archive:'归档',submit:'打包提交代码',review:'核验 Rating（限插件管理员）',export:'导出'}],
+ exams: ['模拟赛管理',{read:'查看',create:'关联比赛',update:'修改比赛信息',archive:'归档',delete:'删除比赛（已结算限管理员）',submit:'打包提交代码',review:'核验 Rating（限插件管理员）',export:'导出'}],
  reports: ['教务报表',{read:'查看',export:'导出'}],
  accounts: ['账户管理',{read:'查看',create:'创建账号',rename:'修改用户名',password:'重置密码',status:'启停账号',provision:'批量补建账号',export:'导出'}],
  rating: ['Rating 管理',{configure:'比赛设置',import:'导入历史',recalculate:'重新结算'}],
@@ -30,6 +30,7 @@ export const DEPENDENCIES:Record<string,string[]> = {
  'students.import':['students.create','students.write','students.bind','students.read'],
  'students.promote':['students.write','students.read'],
  'classes.archive':['classes.update'],
+ 'exams.delete':['exams.read','exams.update'],
  'teachers.create':['teachers.read'],'teachers.update':['teachers.read'],
  'schedules.create':['schedules.read'],'schedules.update':['schedules.read'],'schedules.adjust':['schedules.read'],
  'courses.create':['courses.read'],'courses.update':['courses.read'],
@@ -59,7 +60,7 @@ function dependencyState(raw:Record<string,string[]|null>,legacyRead:boolean,adm
 export const BUILTINS:Template[] = [
  {id:'legacy',name:'现有身份权限',builtin:true,rules:{}},
  {id:'office',name:'教务',builtin:true,rules:rules(CODES.filter(c=>!c.startsWith('accounts.')&&!c.startsWith('audit.')&&!c.startsWith('rating.')&&c!=='students.promote'&&c!=='exams.review'))},
- {id:'teaching',name:'任课教师',builtin:true,rules:{...rules(['problems.create','problems.update','students.read','students.export','classes.bulletin','classes.members','classes.export','schedules.export','courses.create','courses.update','courses.link','courses.export','reports.read','reports.export','exams.create','exams.update','exams.archive','exams.submit','exams.export'],'teaching'),...rules(['classes.read','schedules.read','courses.read','exams.read'],'member')}},
+ {id:'teaching',name:'任课教师',builtin:true,rules:{...rules(['problems.create','problems.update','students.read','students.export','classes.bulletin','classes.members','classes.export','schedules.export','courses.create','courses.update','courses.link','courses.export','reports.read','reports.export','exams.create','exams.update','exams.delete','exams.archive','exams.submit','exams.export'],'teaching'),...rules(['classes.read','schedules.read','courses.read','exams.read'],'member')}},
  {id:'readonly',name:'只读教务',builtin:true,rules:rules(CODES.filter(c=>c.endsWith('.read')||c.endsWith('.export')).filter(c=>!c.startsWith('accounts.')&&!c.startsWith('audit.')))},
  {id:'self',name:'学生本人',builtin:true,rules:rules(['classes.read','schedules.read','courses.read','exams.read'],'member')},
  {id:'none',name:'无业务默认权限',builtin:true,rules:{}},
@@ -89,7 +90,7 @@ export class AuthorizationService {
   let base=template?.rules[code];
   if(template?.id==='legacy'){
    if(['exams.read','classes.read','schedules.read','courses.read','classes.export','schedules.export','courses.export','reports.export'].includes(code))base='member';
-   if(['problems.create','problems.update','students.read','classes.bulletin','classes.members','exams.create','exams.update','exams.archive','exams.submit','exams.export','courses.create','courses.update','courses.link','reports.read'].includes(code))base='teaching';
+   if(['problems.create','problems.update','students.read','classes.bulletin','classes.members','exams.create','exams.update','exams.delete','exams.archive','exams.submit','exams.export','courses.create','courses.update','courses.link','reports.read'].includes(code))base='teaching';
   }
   if(base==='all')return null;
   const ids=new Set<string>(base==='teaching'?await this.teaching(uid):base==='member'?await this.members(uid):[]),now=at;

@@ -2,7 +2,7 @@
 import { examHidden, visibilitySettings } from './exam-visibility';
 import { captureNative, resultFingerprint } from './exam-native';
 import { ObjectId } from 'mongodb';
-import { Context, ContestModel, DomainModel, UserModel, RecordModel, PERM, PRIV, ForbiddenError, ValidationError } from 'hydrooj';
+import { Context, ContestModel, DiscussionModel, DomainModel, UserModel, RecordModel, PERM, PRIV, ForbiddenError, ValidationError } from 'hydrooj';
 import { ExamService, EXAM_BRIDGE } from './exams';
 import { SmsError } from './types';
 import { text } from './validation';
@@ -16,7 +16,7 @@ export function examHost(){return {async contest(actor:number,domain:string,id:s
  const rule=ContestModel.RULES[c.rule];if(!rule||!['oi','ioi','strictioi','acm'].includes(c.rule))throw new SmsError(400,'此赛制暂不支持榜单图片');
  const cursor=ContestModel.getMultiStatus(c.domainId,{docId:c.docId,journal:{$exists:true,$ne:[]},unrank:{$ne:true},uid:{$gt:0}}).sort(rule.statusSort);
  return (await rule.ranked(c,cursor)).map(([rank,s]:[number,any])=>({uid:s.uid,rank:Number(rank),score:Number(c.rule==='acm'?s.accept??0:s.score??0),scores:c.pids.map((pid:number)=>{const d=s.detail?.[pid];return !d?null:c.rule==='acm'?(d.status===1?1:0):Math.round(Number(d.score??0)*(c.score?.[pid]??100))/100;})}));
-}};}
+},async remove(domainId:string,contestId:string){const tid=new ObjectId(contestId);for(const d of await DiscussionModel.getMulti(domainId,{parentType:30,parentId:tid}).project({_id:1}).toArray())await DiscussionModel.del(domainId,d._id);await ContestModel.del(domainId,tid);}};}
 export function installExams(ctx:Context,exams:ExamService){
  // Guard native routes before their own prepare methods, including contests
  // not linked to SMS yet. Native ownership or broad domain roles never bypass
@@ -126,6 +126,7 @@ export function installExams(ctx:Context,exams:ExamService){
   let id=String(h.args?.tid??'');
   if(/^[a-f\d]{24}$/i.test(rid)){
    const record=await RecordModel.get(h.domain._id,new ObjectId(rid));
+   if(record?.smsDeletedContest)throw new ForbiddenError();
    if(record?.contest)id=String(record.contest);else return;
   }
   if(h.args.allDomain&&!['false','off','no','0'].includes(h.args.allDomain)&&!await exams.globalRecordAccess(h.user._id))throw new ForbiddenError();
@@ -140,7 +141,8 @@ export function installExams(ctx:Context,exams:ExamService){
   if(h.allDomain&&(!current.hasPriv(PRIV.PRIV_MANAGE_ALL_DOMAIN)||!await exams.globalRecordAccess(h.user._id)))throw new ForbiddenError();
   // Native record-list/WS projections omit correction markers; resolve their
   // source before deciding that a record is unrelated to a hidden contest.
-  if(record?._id&&!record.contest&&!record.smsCorrection&&!record.offlineCorrection){const source=await RecordModel.coll.findOne({_id:record._id,domainId:record.domainId},{projection:{contest:1,smsCorrection:1,offlineCorrection:1}});record={...record,...source};}
+  if(record?._id&&!record.contest&&!record.smsCorrection&&!record.offlineCorrection){const source=await RecordModel.coll.findOne({_id:record._id,domainId:record.domainId},{projection:{contest:1,smsCorrection:1,offlineCorrection:1,smsDeletedContest:1}});record={...record,...source};}
+  if(record?.smsDeletedContest){const denied=new ForbiddenError();(denied as any).smsRecordFiltered=true;throw denied;}
   const id=String(record?.contest??record?.smsCorrection?.contestId??record?.offlineCorrection?.contestId??'');if(!/^[a-f\d]{24}$/i.test(id)||id.startsWith('0'.repeat(23)))return null;
   try{
    await exams.assertVisible(h.user._id,record.domainId,id);
@@ -197,7 +199,7 @@ export function installExams(ctx:Context,exams:ExamService){
   const b=h.context.request.body??{};
   if(typeof b.operation!=='string')throw new ValidationError('操作格式无效');
   if(b.operation==='update'&&!['oi','ioi','strictioi','acm'].includes(b.rule)){if(existing)throw new ValidationError('已关联模拟赛的比赛不支持此赛制');return;}
-  if(id&&b.operation==='delete'&&await exams.deletionProtected(h.domain._id,id))throw new ValidationError('已纳入模拟赛管理的比赛不能直接删除，请在模拟赛管理中归档');
+  if(id&&b.operation==='delete'&&(existing||['oi','ioi','strictioi','acm'].includes(h.tdoc?.rule)))throw new ValidationError('请使用删除比赛按钮预览并确认 Rating 影响');
   if(id&&!existing&&!Object.hasOwn(b,'smsVersion'))return;
   if(existing)try{await exams.require(h.user._id,existing,'exams.update');}catch(err){if(err instanceof SmsError)throw new ForbiddenError();throw err;}
   if(b.operation!=='update')return;
@@ -226,6 +228,7 @@ export function installExams(ctx:Context,exams:ExamService){
  });
  ctx.on('handler/after/ContestEdit',async(h:any)=>{
   if(h.context.method!=='GET'||!['contest_edit.html','offline_contest_edit.html'].includes(h.response.template)||h.tdoc&&!['oi','ioi','strictioi','acm'].includes(h.tdoc.rule))return;
+  if(h.tdoc){h.response.body.smsDeleteManaged=true;if(await exams.deletion.can(h.user._id,h.domain._id,String(h.tdoc.docId)))h.response.body.smsDeleteUrl=h.url('sms_api_exam_delete',{domain:h.domain._id,id:String(h.tdoc.docId)});}
   try {h.response.body.smsEditor=await exams.editor(h.user._id,h.domain._id,h.tdoc?String(h.tdoc.docId):undefined);}
   catch(err){if(err instanceof SmsError&&[403,409].includes(err.status))return;throw err;}
   h.response.addHeader('Cache-Control','private, no-store');
@@ -259,6 +262,10 @@ export function installExams(ctx:Context,exams:ExamService){
    try{await original(args);const rid=h.response.body?.rid;if(rid&&ObjectId.isValid(String(rid)))await RecordModel.coll.updateOne({_id:new ObjectId(String(rid)),domainId:h.domain._id,uid:h.user._id,contest:{$exists:false}},{$set:{smsCorrection:{contestId:id,at:new Date()}}});}
    finally{args.tid=tid;}
   };
+ });
+ ctx.on('handler/before/ProblemSubmit',async(h:any)=>{
+  const id=String(h.tdoc?.docId??h.args?.tid??'');if(h.context.method!=='POST'||!/^[a-f\d]{24}$/i.test(id))return;
+  const post=h.post.bind(h);h.post=async(...args:any[])=>{try{return await exams.withSubmission(h.domain._id,id,()=>post(...args));}catch(error){if(error instanceof SmsError){if(error.status===403)throw new ForbiddenError();throw new ValidationError(error.message);}throw error;}};
  });
  ctx.on('handler/after/ProblemSubmit',async(h:any)=>{if(h.smsExamCorrection&&h.response.template==='problem_submit.html')h.response.template='sms_problem_correction.html';});
 }

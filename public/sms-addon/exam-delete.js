@@ -1,0 +1,25 @@
+/* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
+(() => {
+ 'use strict';
+ if(globalThis.SmsExamDeletion)return;
+ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
+ async function api(url,body){const r=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-SMS-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});let value;try{value=await r.json();}catch{throw Error('服务响应异常，请刷新后重试');}if(!r.ok||!Object.hasOwn(value,'data'))throw Error(value.message||'删除未完成');return value.data;}
+ async function open(url,onDeleted){
+  const dialog=el('dialog',undefined,'sms-delete-dialog'),form=el('form'),head=el('header',undefined,'section__header'),heading=el('h2','删除比赛','section__title'),close=el('button','×','link'),body=el('div',undefined,'section__body'),notice=el('p',undefined,'sms-delete-error'),content=el('div'),footer=el('footer',undefined,'section__body'),cancel=el('button','取消','rounded button'),confirm=el('button','确认删除','rounded primary button');
+  form.method='dialog';for(const b of[close,cancel,confirm])b.type='button';close.setAttribute('aria-label','关闭');notice.hidden=true;notice.setAttribute('role','alert');content.textContent='正在读取比赛和 Rating 影响…';head.append(heading,close);body.append(notice,content);footer.append(cancel,confirm);form.append(head,body,footer);dialog.append(form);document.body.append(dialog);dialog.showModal();confirm.disabled=true;let busy=false,approved=false,timer,preview;
+  const error=e=>{notice.textContent=e.message;notice.hidden=false;};
+  const finish=async()=>{dialog.close();if(onDeleted)await onDeleted();else location.assign(location.pathname.replace(/\/contest\/.*$/,'/contest'));};
+  const background=()=>{approved=true;close.disabled=cancel.disabled=false;cancel.textContent='关闭';confirm.hidden=true;content.replaceChildren(el('p','删除已确认，正在后台继续处理并重算 Rating…'));poll();};
+  const poll=()=>{clearTimeout(timer);timer=setTimeout(async()=>{if(!dialog.open)return;try{const state=await api(url);if(state.deleted){await finish();return;}content.replaceChildren(el('p','正在删除比赛并重算 Rating…'));poll();}catch(e){error(e);poll();}},1500);};
+  close.onclick=cancel.onclick=()=>{if(!busy||approved)dialog.close();};dialog.addEventListener('cancel',event=>{if(busy&&!approved)event.preventDefault();});dialog.addEventListener('close',()=>{clearTimeout(timer);dialog.remove();});
+  try {
+   preview=await api(url);if(!dialog.open)return;if(preview.deleted){await finish();return;}if(preview.state==='deleting'){busy=true;background();return;}
+   content.replaceChildren(el('strong',preview.title,'sms-delete-title'),el('p',`${preview.participants} 名参赛选手 · ${preview.records} 份提交`),el('p',preview.published?'删除后撤销本场 Rating 贡献，按时间顺序重算剩余比赛。':'本场尚未结算 Rating，删除不会改变已发布的 Rating。'),el('p','比赛和参赛成绩将删除，提交代码与删除审计记录保留。'));
+   if(preview.affected){content.append(el('p',`Rating 记录受影响：${preview.affected} 人`));const wrap=el('div',undefined,'sms-delete-table'),table=el('table',undefined,'data-table'),thead=el('thead'),tr=el('tr');for(const label of['选手','当前 Rating','删除后','变化','参赛次数'])tr.append(el('th',label));thead.append(tr);table.append(thead);const tbody=el('tbody');for(const r of preview.changes){const row=el('tr');for(const value of[r.name,r.beforeRated?r.before:'未评级',r.afterRated?r.after:'未评级',r.delta>0?'+'+r.delta:r.delta,`${r.beforeContests} → ${r.afterContests}`])row.append(el('td',value));tbody.append(row);}table.append(tbody);wrap.append(table);content.append(wrap);if(preview.affected>preview.changes.length)content.append(el('p',`显示前 ${preview.changes.length} 人`));}
+   const label=el('label','输入完整比赛名称确认删除'),title=el('input',undefined,'textbox');title.type='text';title.autocomplete='off';title.setAttribute('aria-label','确认删除的比赛名称');label.append(title);const ackLabel=el('label',undefined,'sms-delete-consent'),ack=el('input');ack.type='checkbox';ackLabel.append(ack,document.createTextNode('确认删除比赛，并应用上述 Rating 变更'));content.append(label,ackLabel);const controls=()=>{confirm.disabled=busy||title.value!==preview.title||!ack.checked;};title.oninput=ack.onchange=controls;
+   confirm.onclick=async()=>{if(confirm.disabled)return;busy=true;notice.hidden=true;close.disabled=cancel.disabled=true;controls();try{const result=await api(url,{id:preview.id,title:title.value,acknowledgeRatingChanges:ack.checked});if(result.deleted)await finish();else background();}catch(e){error(e);try{const state=await api(url);if(state.deleted){await finish();return;}if(state.state==='deleting'){background();return;}}catch{}busy=false;close.disabled=cancel.disabled=false;controls();}};
+  }catch(e){error(e);content.replaceChildren();}
+ }
+ globalThis.SmsExamDeletion={open};
+ document.addEventListener('click',event=>{const button=event.target.closest('[data-sms-exam-delete]');if(!button)return;event.preventDefault();if(!button.disabled)void open(button.dataset.smsExamDelete);});
+})();
