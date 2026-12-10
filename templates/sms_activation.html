@@ -1,6 +1,6 @@
 {% extends "layout/basic.html" %}
 {% block content %}
-<link rel="stylesheet" href="/sms-addon/activation.css?v=activation-20261210-r5">
+<link rel="stylesheet" href="/sms-addon/activation.css?v=activation-20261210-r6">
 <div class="row"><main class="columns"><section id="sms-activation" class="section visible sms-activation" data-enabled="{{ '1' if smsActivationEnabled and not smsActivationPreview else '0' }}">
   <header class="section__header"><h1 class="section__title">账号激活</h1></header>
   <div class="section__body">
@@ -35,10 +35,10 @@
     <div id="activation-result" hidden><h2 id="activation-result-title"></h2><p id="activation-result-text" role="status"></p><a id="activation-login" class="primary rounded button" href="{{ url('user_login') }}">前往登录</a></div>
   </div>
 </section></main></div>
-<script src="/sms-addon/activation-student.js?v=activation-20261210-r5" defer></script>
+<script src="/sms-addon/activation-student.js?v=activation-20261210-r6" defer></script>
 {% if smsActivationPreview %}
-<script src="/sms-addon/activation-preview.js?v=activation-20261210-r5" defer></script>
+<script src="/sms-addon/activation-preview.js?v=activation-20261210-r6" defer></script>
 {% else %}
-<script src="/sms-addon/activation.js?v=activation-20261210-r5" defer></script>
+<script src="/sms-addon/activation.js?v=activation-20261210-r6" defer></script>
 {% endif %}
 {% endblock %}
