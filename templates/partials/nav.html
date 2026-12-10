@@ -1,3 +1,11 @@
+{% if not handler.user.hasPriv(PRIV.PRIV_USER_PROFILE) %}
+<link rel="stylesheet" href="/sms-addon/registration.css?v=registration-20261210-r5">
+<script src="/sms-addon/registration.js?v=registration-20261210-r5" defer></script>
+<dialog id="sms-registration-dialog" class="sms-register-dialog" aria-labelledby="sms-registration-title">
+  <header><h2 id="sms-registration-title">请选择注册方式</h2><button type="button" data-registration-close aria-label="关闭">×</button></header>
+  {% include "partials/sms_registration_choices.html" %}
+</dialog>
+{% endif %}
 <link rel="stylesheet" href="/sms-addon/rating.css?build=nav-width-stable-20261021">
 {# Hydro UI 4.58.5 override: route native domain management links to SMS. #}
 {%- macro nav_item(item) -%}

@@ -21,12 +21,20 @@ export async function installActivation(ctx:Context,students:StudentService,rati
  c.on('auth/before-login',async(_h:any,u:any)=>activation.assertUsable(u._id));
  (ctx.server as any).addServerLayer('sms-activation-fence',async(context:any,next:()=>Promise<void>)=>{
   const path=String(context.path),activationRoute=/^\/sms\/(?:activate|api\/activation)(?:\/|$)/.test(path),staticRoute=/^\/(?:sms-addon|offline-judge|assets|static)\//.test(path);
-  // Native registration has a route-level privilege checker that runs before
-  // handler hooks. Redirect here so registration-disabled guests can activate.
-  if(/^\/(?:d\/[^/]+\/)?register(?:\/|$)/.test(path)&&await activation.enabled()){
-   if(['GET','HEAD'].includes(context.method)){context.status=302;context.set('Location','/sms/activate');}
-   else{context.status=403;context.body={message:'请通过账号激活入口完成注册'};}
+  const register=/^\/(?:d\/[^/]+\/)?register\/?$/.test(path),guest=register&&context.query.registration==='guest';
+  if(register&&!guest){
+   if(['GET','HEAD'].includes(context.method)){context.status=302;context.set('Location','/sms/register');}
+   else{context.status=403;context.body={message:'请先选择领取学生账号或访客注册'};}
    return;
+  }
+  if(guest&&!['GET','HEAD'].includes(context.method)){
+   const body=context.request.body??{},origin=context.get('origin');
+   if(origin!==`${context.request.protocol}://${context.request.host}`||body.mode!=='phone'||body.mail){
+    context.status=403;context.body={message:'访客注册需要使用手机号验证'};return;
+   }
+  }
+  if(/^\/(?:d\/[^/]+\/)?register\//.test(path)&&!register&&await activation.enabled()){
+   context.status=403;context.body={message:'请使用手机号注册或领取学生账号'};return;
   }
   if(activationRoute||staticRoute)return next();
   if(await db.collection('sms_activation_fence').findOne({_id:'global' as any})){
@@ -46,7 +54,7 @@ export async function installActivation(ctx:Context,students:StudentService,rati
    throw new ForbiddenError();
   }
  });
- c.on('handler/before-prepare/UserRegister',async(h:any)=>{if(!await activation.enabled())return;h.response.redirect='/sms/activate';return 'cleanup';});
+ c.on('handler/finish/UserRegister',(h:any)=>{if(h.context.query.registration==='guest')h.response.body={...h.response.body,mailEnabled:false};});
  c.on('handler/before-prepare/UserRegisterWithCode',async()=>{if(await activation.enabled())throw new ForbiddenError();});
  c.on('handler/before-prepare/UserLostPassWithCode',async(h:any)=>{
   const token=await TokenModel.get(h.args.code,5);if(token?.uid)await activation.assertUsable(token.uid);
@@ -60,6 +68,10 @@ export async function installActivation(ctx:Context,students:StudentService,rati
   return()=>{if(UserModel.setUname===rename)UserModel.setUname=originalRename;if(UserModel.create===create)UserModel.create=originalCreate;};
  });
  function privatePage(h:any){h.response.addHeader('Cache-Control','private, no-store');h.response.addHeader('Vary','Cookie, Authorization');}
+ class SmsRegistrationChoice extends Handler {
+  noCheckPermView=true;
+  async get(){privatePage(this);this.response.template='sms_registration_choice.html';this.response.body={page_name:'sms_register_choice'};}
+ }
  class SmsActivationPage extends Handler {
   noCheckPermView=true;
   async get(){privatePage(this);this.response.template='sms_activation.html';this.response.body={page_name:'sms_activation',smsActivationEnabled:await activation.enabled(),smsActivationPreview:this.context.query.preview==='1'};}
@@ -102,10 +114,11 @@ export async function installActivation(ctx:Context,students:StudentService,rati
    else throw new SmsError(400,'操作无效');h.response.body={data};
   }catch(e){if(!(e instanceof SmsError))throw e;h.response.status=e.status;h.response.body={message:e.message};}}
  }
+ ctx.Route('sms_register_choice','/sms/register',SmsRegistrationChoice);
  ctx.Route('sms_activation','/sms/activate',SmsActivationPage);ctx.Route('sms_activation_api','/sms/api/activation',SmsActivationApi);
  ctx.Route('sms_activation_admin','/sms/activation',SmsActivationAdmin);ctx.Route('sms_activation_admin_api','/sms/api/activation/admin',SmsActivationAdminApi);
- ctx.i18n.load('zh',{'sms_activation':'账号激活','sms_activation_admin':'账号激活管理'});
- ctx.i18n.load('en',{'sms_activation':'Account activation','sms_activation_admin':'Account activation management'});
+ ctx.i18n.load('zh',{'sms_register_choice':'注册方式','sms_activation':'账号激活','sms_activation_admin':'账号激活管理'});
+ ctx.i18n.load('en',{'sms_register_choice':'Registration options','sms_activation':'Account activation','sms_activation_admin':'Account activation management'});
  let running=false;const recover=async()=>{if(running)return;running=true;try{await activation.recover();}finally{running=false;}};
  c.on('app/started',recover);ctx.effect(()=>{const timer=setInterval(()=>void recover().catch(()=>console.error('[sms-activation] recovery needs administrator')),15000);timer.unref();return()=>clearInterval(timer);});
  return activation;
