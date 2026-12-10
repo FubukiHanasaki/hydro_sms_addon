@@ -59,12 +59,12 @@ export class ExportService {
   if(kind==='permissions'){const p=await this.students.permissions(actor);return {name:'访问授权',headers:['UID','身份','允许操作','学生范围','失效时间（北京时间）'],rows:[...p.admins.map(uid=>[uid,'插件管理员','全部','全部学生','']),...p.grants.map(g=>[g.uid,'已授权用户',g.permissions.join('、'),g.studentIds==='all'?'全部学生':g.studentIds.join('、'),at(g.expiresAt)])]};}
   if(kind==='bulk-result'||kind==='bulk-accounts'){
    const j=await this.bulk.detail(actor,text(q.id,100,'批次 ID'));
-   if(kind==='bulk-accounts'){if(j.kind!=='provision')throw new SmsError(400,'此批次不是账号补建');return {name:'补建账号',headers:['学生','UID','用户名','初始密码'],rows:j.items.filter(i=>i.done).map(i=>[i.name,i.uid,i.username,i.username])};}
+   if(kind==='bulk-accounts'){if(j.kind!=='provision')throw new SmsError(400,'此批次不是账号补建');const pool=await this.db.collection('sms_activation_accounts').distinct('_id');return {name:'补建账号',headers:['学生','UID','用户名','初始密码'],rows:j.items.filter(i=>i.done).map(i=>[i.name,i.uid,i.username,pool.includes(i.uid as any)?'':i.username])};}
    return {name:'批量操作结果',headers:['批次','类型','学生','UID','用户名','原年级','新年级','原状态','新状态','执行结果','错误'],rows:j.items.map(i=>[j.id,j.kind,i.name,i.uid,i.username,i.grade,i.afterGrade,i.status,i.afterStatus,i.undone?'已撤销':i.done?'已完成':'未完成',i.error])};
   }
   if(kind==='import-accounts'||kind==='import-result'){
    const j=await this.imports.detail(actor,text(q.id,100,'批次 ID'));const items=j.items!;
-   if(kind==='import-accounts')return {name:'导入学生账号',headers:['姓名','UID','用户名','初始密码'],rows:items.filter(i=>i.done).map(i=>[i.basic.name,i.hydroUid,i.username,i.accountCreated?i.username:''])};
+   if(kind==='import-accounts'){const pool=await this.db.collection('sms_activation_accounts').distinct('_id');return {name:'导入学生账号',headers:['姓名','UID','用户名','初始密码'],rows:items.filter(i=>i.done).map(i=>[i.basic.name,i.hydroUid,i.username,i.accountCreated&&!pool.includes(i.hydroUid as any)?i.username:''])};}
    return {name:'学生导入结果',headers:['文件行','姓名','年级','学校','学生状态','UID','用户名','识别结果','选择导入','执行结果','原因','Rating','Rating结算时间','Rating执行状态'],rows:items.map(i=>[i.row,i.basic.name,i.basic.grade,i.basic.school,i.basic.status,i.hydroUid,i.username,({create:'新增',bind:'绑定已有档案',duplicate:'重复',suspect:'疑似重复',error:'错误',skip:'跳过'}as Record<string,string>)[i.kind]||i.kind,i.selected?'是':'否',i.done?'已完成':i.profileDone?'资料已准备，Rating待处理':'未执行',i.error||i.reason,i.rating?.rating,i.rating?at(i.rating.recordedAt):'',i.rating?i.ratingDone?'已完成':i.selected?'待导入':'未选择':''])};
   }
   if(kind==='schedule-batch-result'||kind==='schedule-batch-conflicts'){

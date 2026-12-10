@@ -214,7 +214,7 @@
     try {
       const result = await api(student ? `${app.dataset.api}/${encodeURIComponent(student.id)}` : app.dataset.api, body);
       SmsUI.saved($('sms-student-dialog'));$('sms-student-dialog').close();
-      notice(result.generatedAccount ? `学生已创建。Hydro 用户名：${result.generatedAccount.username}，初始密码：${result.generatedAccount.username}，UID：${result.generatedAccount.uid}。` : student ? '学生资料已保存。' : '学生档案已创建。');
+      notice(result.generatedAccount ? result.generatedAccount.activationPending?`学生已创建。账号 ${result.generatedAccount.username}（UID ${result.generatedAccount.uid}）待激活，请在账号激活管理中补充激活手机号。`:`学生已创建。Hydro 用户名：${result.generatedAccount.username}，初始密码：${result.generatedAccount.username}，UID：${result.generatedAccount.uid}。` : student ? '学生资料已保存。' : '学生档案已创建。');
       await loadFilterOptions();
       await loadStudents();
     } catch (error) { $('sms-dialog-error').textContent = error.message; $('sms-dialog-error').hidden = false; $('sms-dialog-error').scrollIntoView({ block: 'nearest' }); }

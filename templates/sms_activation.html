@@ -1,0 +1,28 @@
+{% extends "layout/basic.html" %}
+{% block content %}
+<link rel="stylesheet" href="/sms-addon/activation.css?v=activation-20261210-r2">
+<div class="row"><main class="columns"><section id="sms-activation" class="section visible sms-activation" data-enabled="{{ '1' if smsActivationEnabled else '0' }}">
+  <header class="section__header"><h1 class="section__title">账号激活</h1></header>
+  <div class="section__body">
+    <ol class="activation-steps" aria-label="激活进度"><li aria-current="step">手机验证</li><li>学生确认</li><li>完成激活</li></ol>
+    <p id="activation-error" class="activation-error" role="alert" hidden></p>
+    <div id="activation-unavailable" {% if smsActivationEnabled %}hidden{% endif %}>账号激活尚未开放，请联系教务。</div>
+    <form id="activation-phone-form" {% if not smsActivationEnabled %}hidden{% endif %}>
+      <label class="activation-field">手机号<input id="activation-phone" class="textbox" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required></label>
+      <div class="activation-code-row"><label class="activation-field">短信验证码<input id="activation-code" class="textbox" type="text" autocomplete="one-time-code" inputmode="numeric" minlength="4" maxlength="8" required></label><button id="activation-send" type="button" class="rounded button">获取验证码</button></div>
+      <div class="activation-actions"><button id="activation-verify" type="submit" class="primary rounded button" disabled>验证手机号</button></div>
+    </form>
+    <form id="activation-confirm-form" hidden>
+      <div class="activation-identity"><h2 id="activation-student"></h2><div id="activation-classes" class="activation-classes"></div><p id="activation-existing" hidden></p></div>
+      <label class="activation-field">登录用户名<input id="activation-username" class="textbox" type="text" autocomplete="username" maxlength="31" required aria-describedby="activation-username-state"></label>
+      <p id="activation-username-state" class="activation-name-state" role="status" aria-live="polite"></p>
+      <label id="activation-password-choice" class="activation-check" hidden><input id="activation-change-password" type="checkbox">立即修改密码</label>
+      <div id="activation-password-fields" class="activation-password-fields"><label class="activation-field">新密码<input id="activation-password" class="textbox" type="password" autocomplete="new-password" minlength="8" maxlength="255"></label><label class="activation-field">确认密码<input id="activation-password-verify" class="textbox" type="password" autocomplete="new-password" minlength="8" maxlength="255"></label><p>密码至少 8 位，包含字母和数字。</p></div>
+      <label class="activation-check"><input id="activation-acknowledge" type="checkbox" required>确认以上学生身份和班级信息属于本人</label>
+      <div class="activation-actions"><button id="activation-back" type="button" class="rounded button">重新验证</button><button id="activation-confirm" type="submit" class="primary rounded button" disabled>确认激活</button></div>
+    </form>
+    <div id="activation-result" hidden><h2 id="activation-result-title"></h2><p id="activation-result-text" role="status"></p><a id="activation-login" class="primary rounded button" href="{{ url('user_login') }}">前往登录</a></div>
+  </div>
+</section></main></div>
+<script src="/sms-addon/activation.js?v=activation-20261210-r2" defer></script>
+{% endblock %}

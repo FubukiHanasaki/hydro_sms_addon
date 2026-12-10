@@ -17,7 +17,7 @@ export function usernameBase(name: string, prefix='') {
   const combined=prefix+value;
   return combined.length < 6 ? `${combined.padEnd(5, '0')}1` : combined.slice(0, 27);
 }
-export interface CreatedAccount { uid: number; username: string }
+export interface CreatedAccount { uid: number; username: string; activationPending?:boolean }
 export interface AccountGateway { provision(name: string, requestKey: string, preferredUsername?: string): Promise<CreatedAccount> }
 export class HydroAccounts implements AccountGateway {
   constructor(private db: Db, private createUser: (mail: string, username: string, password: string) => Promise<number>) {}
@@ -29,7 +29,7 @@ export class HydroAccounts implements AccountGateway {
     const recover = async () => {
       const user = await users.findOne({ mailLower: mail });
       if (user) await this.db.collection('domain.user').updateOne({ uid: user._id, domainId: 'system' }, { $set: { join: true } }, { upsert: true });
-      return user ? { uid: user._id, username: user.uname } : null;
+      return user ? { uid: user._id, username: user.uname, ...await this.db.collection('sms_activation_accounts').findOne({_id:user._id as any})?{activationPending:true}:{} } : null;
     };
     const existing = await recover();
     if (existing) return existing;
@@ -39,7 +39,8 @@ export class HydroAccounts implements AccountGateway {
       const username = suffix ? `${base}${suffix}` : base;
       if (await users.findOne({ unameLower: username.toLowerCase() }, { projection: { _id: 1 } })) { if (preferredUsername) throw new SmsError(409, '预览用户名已被占用'); continue; }
       try {
-        return { uid: await this.createUser(mail, username, username), username };
+        const uid=await this.createUser(mail,username,username);
+        return {uid,username,...await this.db.collection('sms_activation_accounts').findOne({_id:uid as any})?{activationPending:true}:{}};
       } catch (error) {
         const account = await recover();
         if (account) return account;

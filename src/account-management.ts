@@ -36,7 +36,8 @@ export class AccountManagement {
       { $lookup: { from: 'sms_account_state', localField: '_id', foreignField: '_id', as: 'state' } },
       { $facet: { count: [{ $count: 'total' }], rows: [{ $sort: { _id: 1 } }, { $skip: (page - 1) * 20 }, { $limit: 20 }, { $project: { _id: 1, uname: 1, priv: 1, studentName: { $first: '$student.basic.name' }, studentId: { $first: '$student._id' }, version: { $ifNull: [{ $first: '$state.version' }, 0] } } }] } },
     ]).toArray();
-    return { total: result?.count[0]?.total ?? 0, page, accounts: (result?.rows ?? []).map((user: Document) => ({ uid: user._id, username: user.uname, enabled: !!(user.priv & this.host.profilePrivilege), protected: this.protected(user as UserDoc, policy.admins), studentName: user.studentName || null, studentId: user.studentId || null, version: user.version })) };
+    const pool=await this.db.collection('sms_activation_accounts').find({_id:{$in:(result?.rows??[]).map((u:Document)=>u._id)}}).toArray();
+    return { total: result?.count[0]?.total ?? 0, page, accounts: (result?.rows ?? []).map((user: Document) => {const activationStatus=pool.find(p=>p._id===user._id)?.status;return { uid: user._id, username: user.uname, enabled: !!(user.priv & this.host.profilePrivilege), protected: this.protected(user as UserDoc, policy.admins)||!!activationStatus&&activationStatus!=='active', studentName: user.studentName || null, studentId: user.studentId || null, version: user.version,...activationStatus?{activationStatus}:{} };}) };
   }
   username(value: unknown) { const raw = text(value, 100, '用户名'); try { return this.host.normalizeUsername(raw); } catch { throw new SmsError(400, '用户名须符合 Hydro 格式：3–31 个字符或两个汉字'); } }
   password(value: unknown) { if (typeof value !== 'string' || !/^.{6,255}$/.test(value)) throw new SmsError(400, '密码须为 6–255 个字符'); return value; }
@@ -71,6 +72,8 @@ export class AccountManagement {
     try {
       const policy = await this.students.requireAction(uid,`accounts.${String(input.action)}`); const user = await this.users.findOne({ _id: target });
       if (!user) throw new SmsError(404, '账号不存在');
+      if(await this.db.collection('sms_activation_accounts').findOne({_id:target as any,status:{$in:['preparing','pending','retired']}}))throw new SmsError(409,'此账号属于激活池，请在账号激活管理中处理');
+      if(await this.db.collection('sms_activation_jobs').findOne({state:{$in:['awaiting-password','prepared','moving','finishing']},$or:[{from:target},{to:target}]}))throw new SmsError(409,'此账号正在接管学生资料，请先完成账号激活');
       if (this.protected(user, policy.admins)) throw new SmsError(403, '内置、插件管理员或带额外 Hydro 权限的账号为受保护账号');
       const state = await this.states.findOne({ _id: target });
       if (operationKey && state?.completedOperation === operationKey) return { uid: target, version: state.version };

@@ -18,7 +18,8 @@
     for (const account of data.accounts) {
       const row = el('tr'); const cell = el('td'); const check = el('input'); check.type = 'checkbox'; check.disabled = account.protected || !me.capabilities['accounts.password']; check.checked = selected.has(account.uid); check.setAttribute('aria-label', `选择 ${account.username}`); check.dataset.uid = account.uid; check.addEventListener('change', () => { if (check.checked) selected.set(account.uid, account); else selected.delete(account.uid); selection(); }); cell.append(check); row.append(cell); const name = el('td'); name.append(el('div', 'sms-student-name', account.displayName || account.username), el('div', 'sms-secondary', `UID ${account.uid}`)); row.append(name, el('td', '', account.studentName || '未绑定学生档案'), el('td', account.enabled ? 'text-green' : 'text-gray', account.enabled ? '已启用' : '已停用'));
       const actions = el('td'); const group = el('div', 'sms-org-actions');
-      if (account.protected) group.append(el('span', 'help-text', '受保护账号'));
+      if (account.activationStatus&&account.activationStatus!=='active')group.append(el('span','',account.activationStatus==='retired'?'已接管、停用':'待激活'));
+      else if (account.protected) group.append(el('span', 'help-text', '受保护账号'));
       else {if(me.capabilities['accounts.rename'])group.append(button('修改用户名',()=>open('rename',account)));if(me.capabilities['accounts.password'])group.append(button('重置密码',()=>open('password',account)));if(me.capabilities['accounts.status'])group.append(button(account.enabled?'停用':'启用',()=>open('status',account)));}
       const profile = el('a', 'link sms-link', '资料页 ↗'); profile.href = `/user/${account.uid}`; group.append(profile); actions.append(group); row.append(actions); rows.append(row);
     }
@@ -57,6 +58,6 @@
   $('sms-account-dialog').addEventListener('close', () => { $('sms-account-fields').replaceChildren(); save = null; });
   $('sms-account-create').addEventListener('click', () => open('create')); $('sms-account-search-form').addEventListener('submit', e => { e.preventDefault(); page = 1; load().catch(error); });
   $('sms-account-enabled').addEventListener('change', () => { page = 1; load().catch(error); }); $('sms-account-prev').addEventListener('click', () => { page--; load().catch(error); }); $('sms-account-next').addEventListener('click', () => { page++; load().catch(error); });
-  app.addEventListener('sms:ready', e => { me = e.detail;$('sms-account-create').hidden=!me.capabilities['accounts.create'];$('sms-account-bulk-password').hidden=!me.capabilities['accounts.password']; });
+  app.addEventListener('sms:ready', e => { me = e.detail;$('sms-account-activation').hidden=!me.admin;$('sms-account-create').hidden=!me.capabilities['accounts.create'];$('sms-account-bulk-password').hidden=!me.capabilities['accounts.password']; });
   app.addEventListener('sms:tab', e => { me = e.detail.me; if (e.detail.tab === 'accounts') { if (!me?.capabilities['accounts.read']) { error(new Error('没有账户查看权限')); return; } load().catch(error); } });
 })();

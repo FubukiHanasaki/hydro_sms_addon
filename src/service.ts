@@ -201,7 +201,7 @@ export class StudentService {
       if (current) {
         await jobs.updateOne({ _id: student._id }, { $set: { state: 'completed' } });
         const user = await this.db.collection<{ _id: number; uname: string }>('user').findOne({ _id: current.hydroUid });
-        return { ...await this.detail(uid, current._id), generatedAccount: { uid: current.hydroUid, username: user?.uname } };
+        return { ...await this.detail(uid, current._id), generatedAccount: { uid: current.hydroUid, username: user?.uname,...await this.db.collection('sms_activation_accounts').findOne({_id:current.hydroUid as any})?{activationPending:true}:{} } };
       }
       generatedAccount = await this.accounts.provision(student.basic.name, student._id);
       student.hydroUid = generatedAccount.uid;

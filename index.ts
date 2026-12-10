@@ -1,4 +1,6 @@
 import { NameService, installNames } from './src/names';
+import { installActivation } from './src/activation-hydro';
+import { randomBytes } from 'node:crypto';
 import { ExamService } from './src/exams';
 import { examHost, installExams } from './src/exam-hydro';
 import { installProblemPermissions } from './src/problem-hydro';
@@ -27,7 +29,13 @@ import { SmsError } from './src/types';
 export const name = 'hydro-sms-addon';
 
 export async function apply(ctx: Context) {
-  const service = new StudentService(ctx.db.db, new HydroAccounts(ctx.db.db, (mail, username, password) => UserModel.create(mail, username, password, undefined, '127.0.0.1', PRIV.PRIV_DEFAULT)));
+  const studentAccount=async(mail:string,username:string,password:string)=>{
+    const pending=!!(await ctx.db.db.collection('sms_activation_control').findOne({_id:'global' as any}))?.enabled;
+    const uid=await UserModel.create(mail,username,pending?randomBytes(32).toString('base64url'):password,undefined,'127.0.0.1',pending?PRIV.PRIV_DEFAULT&~PRIV.PRIV_USER_PROFILE:PRIV.PRIV_DEFAULT);
+    if(pending)await ctx.db.db.collection('sms_activation_accounts').updateOne({_id:uid as any},{$setOnInsert:{status:'pending',originalUsername:username,createdAt:new Date()}},{upsert:true});
+    return uid;
+  };
+  const service = new StudentService(ctx.db.db, new HydroAccounts(ctx.db.db, studentAccount));
   await service.init();
   installNativeBoundary(ctx, service);
   const organization = new OrganizationService(ctx.db.db, service, {
@@ -50,12 +58,13 @@ export async function apply(ctx: Context) {
     profilePrivilege: PRIV.PRIV_USER_PROFILE, defaultPrivileges: PRIV.PRIV_DEFAULT,
   });
   await accounts.init();
-  const bulk = new BulkService(ctx.db.db, service, accounts, new HydroAccounts(ctx.db.db, (mail, username, password) => UserModel.create(mail, username, password, undefined, '127.0.0.1', PRIV.PRIV_DEFAULT)));
+  const bulk = new BulkService(ctx.db.db, service, accounts, new HydroAccounts(ctx.db.db, studentAccount));
   await bulk.init();
   ctx.on('handler/before-prepare', async handler => { if (handler.user?._id > 0) await organization.ensureMainMembers(handler.user._id); });
   disableNativeDomainManagement(ctx, organization);
   const rating = new RatingService(ctx.db.db, service, hydroContestGateway(ctx), () => UserModel._deleteUserCache(true, true));
   await rating.init();
+  await installActivation(ctx,service,rating);
   const exams = new ExamService(ctx.db.db, service, organization, rating, examHost());
   await exams.init();
   installExams(ctx, exams);
@@ -64,7 +73,7 @@ export async function apply(ctx: Context) {
   ctx.on('app/started',recoverDeletions);
   ctx.effect(()=>{const timer=setInterval(()=>void recoverDeletions().catch(e=>console.error('[sms-exam-delete]',e)),15000);timer.unref();return()=>clearInterval(timer);});
   installProblemPermissions(ctx, service);
-  const studentImport = new StudentImportService(ctx.db.db, service, accounts, new HydroAccounts(ctx.db.db, (mail, username, password) => UserModel.create(mail, username, password, undefined, '127.0.0.1', PRIV.PRIV_DEFAULT)), rating);
+  const studentImport = new StudentImportService(ctx.db.db, service, accounts, new HydroAccounts(ctx.db.db, studentAccount), rating);
   await studentImport.init();
   installRating(ctx, rating, organization);
   const teaching = new TeachingService(ctx.db.db, service, organization, rating, exams);

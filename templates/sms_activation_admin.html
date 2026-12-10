@@ -1,0 +1,12 @@
+{% extends "layout/basic.html" %}
+{% block content %}
+<link rel="stylesheet" href="/sms-addon/activation.css?v=activation-20261210-r2">
+<div class="row"><main class="columns"><section id="sms-activation-admin" class="section visible">
+ <header class="section__header"><h1 class="section__title">账号激活管理</h1><div class="section__tools"><a href="/sms#accounts">账户管理</a></div></header>
+ <div class="section__body"><p id="activation-admin-error" class="activation-error" role="alert" hidden></p><div class="activation-admin-toolbar"><span id="activation-admin-state" role="status">加载中…</span><button id="activation-admin-toggle" class="rounded button" type="button" disabled>启用激活入口</button><a class="rounded button" href="/sms/activate" target="_blank" rel="noopener">查看激活页</a><button id="activation-template" class="rounded button" type="button">下载名单模板</button><button id="activation-upload" class="primary rounded button" type="button">导入激活名单</button><input id="activation-file" type="file" accept=".xlsx,.xls,.csv" hidden></div><div id="activation-admin-jobs"></div></div>
+ <div class="section__body no-padding activation-table-scroll"><table class="data-table"><thead><tr><th>学生</th><th>账号</th><th>激活手机号</th><th>状态</th><th>接管账号 UID</th><th>操作</th></tr></thead><tbody id="activation-admin-rows"></tbody></table></div>
+ <footer class="section__footer"><span id="activation-admin-count"></span></footer>
+</section></main></div>
+<dialog id="activation-import-dialog" class="activation-admin-dialog"><form id="activation-enroll-form"><header><h2>导入激活名单</h2><button id="activation-import-close" type="button" class="link" aria-label="关闭">×</button></header><p id="activation-import-error" class="activation-error" role="alert" hidden></p><div class="activation-table-scroll"><table class="data-table"><thead><tr><th>行号</th><th>学生</th><th>UID</th><th>激活手机号</th><th>检查结果</th></tr></thead><tbody id="activation-import-rows"></tbody></table></div><label class="activation-check"><input id="activation-enroll-ack" type="checkbox" required>确认将名单中的账号停用并重置为随机密码，等待学生激活</label><footer><button type="submit" id="activation-enroll" class="primary rounded button">加入激活池</button></footer></form></dialog>
+<script src="/sms-addon/activation-admin.js?v=activation-20261210-r2" defer></script>
+{% endblock %}
