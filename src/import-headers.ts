@@ -10,6 +10,7 @@ const prefixes: Record<string, string[]> = {
   enrollmentDate: ['学生', '学员', 'student'], currentStage: ['学生', '学员', '当前', 'student', 'current'],
   rating: ['学生', '学员', '当前', '最后', '最终', 'oj', 'hydro', 'current', 'final'],
   ratingRecordedAt: ['学生', '学员', '最后', '最近', '最终', 'rating'], accountMode: ['导入', '学生'],
+  birthday:['学生','学员','本人','student'],phone:['学生','学员','本人','student'],parentName:['学生','学员','主要'],parentPhone:['学生','学员','主要'],wechat:['学生','学员','家长'],address:['学生','学员','本人'],internalNote:['学生','学员','导入'],
   domainId: ['所属', '所在', '目标'], title: ['计划', '本次'], teacherUid: ['任课', '任教', 'hydro', 'oj'],
   from: ['计划', '排课'], to: ['计划', '排课'], weekdays: ['上课', '排课'],
   start: ['计划', '排课'], end: ['计划', '排课'], location: ['上课', '授课'], color: ['卡片', '排课'], remark: ['排课', '课程'],
@@ -18,6 +19,7 @@ const suffixes: Record<string, string[]> = {
   hydroUid: ['编号', 'number'], name: ['信息'], gender: ['信息'], school: ['名称', 'name', '信息'],
   grade: ['信息'], status: ['信息'], enrollmentDate: ['信息'], currentStage: ['信息'],
   rating: ['分数', '得分', '数值', 'score'], ratingRecordedAt: ['信息'], accountMode: ['方式'],
+  birthday:['信息'],phone:['信息','号码'],parentName:['信息'],parentPhone:['信息','号码'],wechat:['信息'],address:['信息'],internalNote:['信息'],
 };
 function normalize(value: string) {
   return value.normalize('NFKC').toLowerCase().replace(/^\uFEFF/, '')

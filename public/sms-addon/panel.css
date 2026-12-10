@@ -496,3 +496,12 @@
   .sms-domain-workspace .sms-domain-info { grid-template-columns: auto minmax(0,1fr) auto minmax(0,1fr); gap: 6px 10px; font-size: 12px; }
   .sms-domain-workspace .menu { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+.sms-import-private { margin: 8px 0 18px; }
+.sms-import-private > summary,.sms-import-private-values > summary { cursor: pointer; padding: 6px 0; }
+.sms-import-private > .sms-form-grid { margin-top: 10px; }
+.sms-import-private-values { max-width: 280px; margin-top: 8px; }
+.sms-import-table td { vertical-align: top; }
+.sms-import-private-values dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 7px 10px; margin: 8px 0; }
+.sms-import-private-values dt { font-weight: 600; margin: 0; color: inherit; }
+.sms-import-private-values dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

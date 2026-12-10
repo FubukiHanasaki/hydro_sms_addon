@@ -35,19 +35,20 @@ export class NameService {
  async project<T>(actor:number,value:T):Promise<T>{
   const ids=new Set<number>(),seen=new WeakSet<object>();
   const identity=(v:any)=>typeof v.uname==='string'&&Number.isSafeInteger(v._id)?v._id:Number.isSafeInteger(v.hydroUid)?v.hydroUid:Number.isSafeInteger(v.uid)?v.uid:null;
-  const scan=(v:any)=>{if(!v||typeof v!=='object'||v instanceof Date||Buffer.isBuffer(v)||seen.has(v))return;seen.add(v);const id=identity(v);if(id&&('uname'in v||'username'in v||'name'in v||'studentName'in v||'basic'in v))ids.add(id);if(Number.isSafeInteger(v.teacherUid)&&'teacherName'in v)ids.add(v.teacherUid);for(const[k,item]of Object.entries(v))if(!k.startsWith('_'))scan(item);};
+  // Import mappings contain numeric name/UID column indexes, not identities.
+  const identityFields=(v:any)=>typeof v.uname==='string'||typeof v.username==='string'||typeof v.name==='string'||'studentName'in v||typeof v.basic?.name==='string';
+  const scan=(v:any)=>{if(!v||typeof v!=='object'||v instanceof Date||Buffer.isBuffer(v)||seen.has(v))return;seen.add(v);const id=identity(v);if(id&&identityFields(v))ids.add(id);if(Number.isSafeInteger(v.teacherUid)&&typeof v.teacherName==='string')ids.add(v.teacherUid);for(const[k,item]of Object.entries(v))if(!k.startsWith('_'))scan(item);};
   scan(value);if(!ids.size)return value;const names=await this.resolve(actor,ids),copies=new WeakMap<object,any>();
   const copy=(v:any):any=>{if(!v||typeof v!=='object'||v instanceof Date||Buffer.isBuffer(v)||v._bsontype)return v;if(copies.has(v))return copies.get(v);const out=Array.isArray(v)?[]:Object.create(Object.getPrototypeOf(v));copies.set(v,out);for(const[k,item]of Object.entries(v))Object.defineProperty(out,k,{value:k.startsWith('_')?item:copy(item),writable:true,enumerable:true,configurable:true});
-   const identityFields='uname'in v||'username'in v||'name'in v||'studentName'in v||'basic'in v;
-   const name=identityFields?names.get(identity(v)):undefined;if(name){
+   const name=identityFields(v)?names.get(identity(v)):undefined;if(name){
     if(typeof v.uname==='string'){out.displayName=name.profileName;out.smsDisplayName=name.displayName;if(Array.isArray(v._publicFields))out._publicFields=[...new Set([...v._publicFields,'smsDisplayName'])];}
     else {out.displayName=name.displayName;out.profileName=name.profileName;}
     if(v.basic&&typeof v.basic.name==='string'&&!name.canViewProfileName)out.basic.name=name.username;
     if(out.capabilities&&v.basic)out.capabilities.editName=name.canViewProfileName;
     if('studentName'in v)out.studentName=name.canViewProfileName?(name.profileName||v.studentName||null):null;
-    if('name'in v)out.name=name.displayName;
+    if(typeof v.name==='string')out.name=name.displayName;
    }
-   if('teacherName'in v&&names.has(v.teacherUid))out.teacherName=names.get(v.teacherUid)!.displayName;
+   if(typeof v.teacherName==='string'&&names.has(v.teacherUid))out.teacherName=names.get(v.teacherUid)!.displayName;
    return out;
   };return copy(value);
  }
