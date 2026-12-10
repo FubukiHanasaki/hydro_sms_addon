@@ -33,6 +33,10 @@
 
 表格映射了「账号处理」时，每行须明确选择「绑定已有账号」「创建新账号」或「跳过」。绑定模式不接受空 UID，创建模式不接受已有 UID，跳过行不会创建账号、档案或 Rating。未提供该列的旧格式仍保持原有自动建号规则。隐藏或筛选 Excel 行不会使其跳过，应显式填写「跳过」。
 
+导入窗口可设置本批「新建账号前缀」，留空沿用原规则。例如 `bcf_` 与「张三」生成 `bcf_zhangsan`。前缀支持最多 16 位英文字母、数字、下划线或连字符，保留大小写；用户名重名检查不区分大小写，冲突时自动追加数字，长用户名自动保留后缀空间。预览中会显示最终用户名，修改前缀后须重新预览。
+
+前缀只影响本批实际新建的账号，包括为已有未绑定档案补建账号；绑定已有 UID、已有账号资料补充和跳过行不改名，数字 UID 仍由 Hydro 分配。新账号初始密码仍与最终用户名一致。「导出本批账号」显示带前缀的用户名和初始密码。前缀和预览用户名随批次保存，续办不重新计算或更换账号。旧批次无需补填前缀，Excel 模板也不需要增加列。
+
 Rating 和 Rating结算时间必须同时填写或同时留空，空值不等于 0 分。Excel 日期时间保留时、分、秒，纯日期按北京时间零点解释，未来或无效时间拒绝。记录以绝对分数检查点导入，不虚构计分比赛次数。只需要最后结算时，每名学生保留一行最后分数和时间，不必迁移更早的历史。
 
 含选中 Rating 的批次额外要求 `rating.import` 权限。预览显示分数、北京时间和重复状态，不修改档案或 Rating；确认前检查 Rating revision 是否变化。已绑定同一学生且文件非空基本字段一致时可仅追加 Rating，保留原基本资料、敏感资料和备注；资料冲突不覆盖。同 UID、同时间、同分数去重，不同分数阻断。
@@ -79,7 +83,7 @@ Rating 和 Rating结算时间必须同时填写或同时留空，空值不等于
 接口：
 
 - `POST /sms/api/student-import/parse`：`filename`、base64 `content`、可选 `sheet`，返回工作表、表头、资料行和建议列对应。
-- `POST /sms/api/student-import/preview`：`filename`、`headers`、`rows`、`mapping`，可选 `allowNewRows`、`skipRows`。
+- `POST /sms/api/student-import/preview`：`filename`、`headers`、`rows`、`mapping`，可选 `allowNewRows`、`skipRows`、`usernamePrefix`（本批新建账号前缀）。
 - `GET /sms/api/student-import`：最近 100 条已开始批次。
 - `GET /sms/api/student-import/:id`：批次明细。
 - `POST /sms/api/student-import/:id`：确认或续办。

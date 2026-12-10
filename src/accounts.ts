@@ -2,13 +2,20 @@ import { pinyin } from 'pinyin-pro';
 import type { Db } from 'mongodb';
 import { SmsError } from './types';
 
-export function usernameBase(name: string) {
+export function normalizeUsernamePrefix(value:unknown) {
+  if(value===undefined)return '';
+  if(typeof value!=='string'||!/^[A-Za-z0-9_-]{0,16}$/.test(value.trim()))throw new SmsError(400,'用户名统一前缀最多 16 位，只能包含英文字母、数字、下划线或连字符');
+  return value.trim();
+}
+export function usernameBase(name: string, prefix='') {
+  prefix=normalizeUsernamePrefix(prefix);
   const value = pinyin(name, { toneType: 'none', type: 'array', mode: 'surname', surname: 'head' }).join('')
     .toLowerCase().replace(/ü/g, 'v').replace(/[^a-z0-9]/g, '');
   if (!value) throw new SmsError(400, '姓名无法生成拼音账号，请选择已有 Hydro UID');
   // Initial passwords equal usernames, so generated names must also satisfy
   // Hydro's six-character password minimum.
-  return value.length < 6 ? `${value.padEnd(5, '0')}1` : value.slice(0, 27);
+  const combined=prefix+value;
+  return combined.length < 6 ? `${combined.padEnd(5, '0')}1` : combined.slice(0, 27);
 }
 export interface CreatedAccount { uid: number; username: string }
 export interface AccountGateway { provision(name: string, requestKey: string, preferredUsername?: string): Promise<CreatedAccount> }
@@ -30,7 +37,7 @@ export class HydroAccounts implements AccountGateway {
     if (base.length < 6 || base.length > 31) throw new SmsError(409, '预览用户名不满足初始密码长度要求，请重新预览；未完成批次请由管理员核对');
     for (let suffix = 0; suffix < 10000; suffix++) {
       const username = suffix ? `${base}${suffix}` : base;
-      if (await users.findOne({ unameLower: username }, { projection: { _id: 1 } })) { if (preferredUsername) throw new SmsError(409, '预览用户名已被占用'); continue; }
+      if (await users.findOne({ unameLower: username.toLowerCase() }, { projection: { _id: 1 } })) { if (preferredUsername) throw new SmsError(409, '预览用户名已被占用'); continue; }
       try {
         return { uid: await this.createUser(mail, username, username), username };
       } catch (error) {

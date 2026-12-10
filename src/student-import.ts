@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Db } from 'mongodb';
-import { AccountGateway, usernameBase } from './accounts';
+import { AccountGateway, usernameBase, normalizeUsernamePrefix } from './accounts';
 import { AccountManagement } from './account-management';
 import { StudentService } from './service';
 import { Student, SmsError, BASIC_FIELDS, SENSITIVE_FIELDS } from './types';
@@ -12,7 +12,7 @@ import { round } from './rating-core';
 import { IMPORT_FIELDS, parseStudentFile, guessMapping } from './student-import-file';
 type ImportKind='create'|'bind'|'duplicate'|'suspect'|'error'|'skip';
 interface ImportItem { row:number;basic:Student['basic'];provided:string[];sensitive?:Student['sensitive'];internalNote?:string;supplementFields?:string[];kind:ImportKind;reason:string;selected:boolean;username?:string;hydroUid?:number;targetId?:string;targetVersion?:number;matches:{id:string;name:string;grade:string;school:string}[];done?:boolean;error?:string;studentId?:string; accountCreated?:boolean;rating?:{rating:number;recordedAt:string};profileDone?:boolean;ratingDone?:boolean;ratingOnly?:boolean;ratingDuplicate?:boolean; }
-interface ImportJob { _id:string;actor:number;lastActor?:number;filename:string;createdAt:Date;expiresAt?:Date;startedAt?:Date;completedAt?:Date;status:'preview'|'running'|'rating-pending'|'completed';snapshot:string;items:ImportItem[];ratingRevision?:number;sensitiveData?:boolean }
+interface ImportJob { _id:string;actor:number;lastActor?:number;filename:string;createdAt:Date;expiresAt?:Date;startedAt?:Date;completedAt?:Date;status:'preview'|'running'|'rating-pending'|'completed';snapshot:string;items:ImportItem[];ratingRevision?:number;sensitiveData?:boolean;usernamePrefix?:string }
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const keyFor=(id:string,row:number)=>hash(['student-import',id,row]).slice(0,32);
 const PRIVATE_FIELDS=[...SENSITIVE_FIELDS,'internalNote'] as const;
@@ -30,11 +30,12 @@ export class StudentImportService {
     return patch;
   }
   private async privatePermission(actor:number,j:ImportJob){if(j.sensitiveData)await this.students.requireAction(actor,'students.sensitive');}
-  view(j:ImportJob,detail=false){return {id:j._id,actor:j.actor,lastActor:j.lastActor,filename:j.filename,status:j.status,createdAt:j.createdAt,startedAt:j.startedAt,completedAt:j.completedAt,total:j.items.length,selected:j.items.filter(i=>i.selected).length,done:j.items.filter(i=>i.done).length,counts:Object.fromEntries(['create','bind','duplicate','suspect','error',...j.items.some(i=>i.kind==='skip')?['skip']:[]].map(k=>[k,j.items.filter(i=>i.kind===k).length])),ratingCount:j.items.filter(i=>i.selected&&i.rating).length,ratingDone:j.items.filter(i=>i.ratingDone).length,...(detail?{items:j.items}:{})};}
+  view(j:ImportJob,detail=false){return {id:j._id,actor:j.actor,lastActor:j.lastActor,filename:j.filename,status:j.status,usernamePrefix:j.usernamePrefix??'',createdAt:j.createdAt,startedAt:j.startedAt,completedAt:j.completedAt,total:j.items.length,selected:j.items.filter(i=>i.selected).length,done:j.items.filter(i=>i.done).length,counts:Object.fromEntries(['create','bind','duplicate','suspect','error',...j.items.some(i=>i.kind==='skip')?['skip']:[]].map(k=>[k,j.items.filter(i=>i.kind===k).length])),ratingCount:j.items.filter(i=>i.selected&&i.rating).length,ratingDone:j.items.filter(i=>i.ratingDone).length,...(detail?{items:j.items}:{})};}
   async history(actor:number){await this.importPermission(actor);return (await this.jobs.find({status:{$ne:'preview'}}).sort({createdAt:-1}).limit(100).toArray()).map(j=>this.view(j));}
   async detail(actor:number,id:string){await this.importPermission(actor);const j=await this.jobs.findOne({_id:id});if(!j)throw new SmsError(404,'导入批次不存在');if(j.status==='preview'&&j.actor!==actor)throw new SmsError(403,'预览不属于当前管理员');await this.privatePermission(actor,j);return this.view(j,true);}
   async preview(actor:number,value:unknown){
-    const policy=await this.importPermission(actor),b=object(value);this.students.checkFields(b,['filename','headers','rows','mapping','allowNewRows','skipRows']);
+    const policy=await this.importPermission(actor),b=object(value);this.students.checkFields(b,['filename','headers','rows','mapping','allowNewRows','skipRows','usernamePrefix']);
+    const usernamePrefix=normalizeUsernamePrefix(b.usernamePrefix);
     const filename=text(b.filename,160,'文件名');if(!Array.isArray(b.headers)||!b.headers.length||b.headers.length>50||b.headers.some(h=>typeof h!=='string'||h.length>100))throw new SmsError(400,'表头无效');
     const headers=b.headers as string[],mapping=object(b.mapping);if(Object.keys(mapping).some(k=>!Object.hasOwn(IMPORT_FIELDS,k))||Object.values(mapping).some(n=>!Number.isInteger(n)||(n as number)<0||(n as number)>=headers.length)||new Set(Object.values(mapping)).size!==Object.values(mapping).length||mapping.name===undefined)throw new SmsError(400,'请将姓名及其他字段分别对应到有效列');
     if(guessMapping(headers).accountMode!==undefined&&mapping.accountMode===undefined)throw new SmsError(400,'文件包含账号处理列，请映射该列，避免忽略跳过设置');
@@ -90,11 +91,11 @@ export class StudentImportService {
             if(prior&&i.kind!=='duplicate'){i.kind='suspect';i.reason=`与文件第 ${prior.row} 行同名，请核对`;i.selected=allow.has(row.row);}
           }
           if(skip.has(row.row))i.selected=false;
-          if(i.selected&&!i.hydroUid){const base=usernameBase(basic.name);let name=base,n=0;while(reserved.has(name)&&n<10000)name=`${base}${++n}`;if(reserved.has(name))throw new SmsError(400,'同名账号过多');reserved.add(name);i.username=name;}
+          if(i.selected&&!i.hydroUid){const base=usernameBase(basic.name,usernamePrefix);let name=base,n=0;while(reserved.has(name.toLowerCase())&&n<9999)name=`${base}${++n}`;if(reserved.has(name.toLowerCase()))throw new SmsError(400,'同名账号过多');reserved.add(name.toLowerCase());i.username=name;}
         }catch(e){i.kind='error';i.reason=(e as Error).message;i.selected=false;}
         items.push(i);
       }
-      const j:ImportJob={_id:randomUUID(),actor,filename,createdAt:new Date(),expiresAt:new Date(Date.now()+15*60000),status:'preview',snapshot:digest,items,sensitiveData,...ratingHead?{ratingRevision:ratingHead.revision}:{}};if(sensitiveData)await this.students.requireAction(actor,'students.sensitive');await this.jobs.insertOne(j);return this.view(j,true);
+      const j:ImportJob={_id:randomUUID(),actor,filename,usernamePrefix,createdAt:new Date(),expiresAt:new Date(Date.now()+15*60000),status:'preview',snapshot:digest,items,sensitiveData,...ratingHead?{ratingRevision:ratingHead.revision}:{}};if(sensitiveData)await this.students.requireAction(actor,'students.sensitive');await this.jobs.insertOne(j);return this.view(j,true);
     });
   }
   async execute(actor:number,id:string){
@@ -108,7 +109,7 @@ export class StudentImportService {
         await requireNoStudentBatch(this.db);if(Date.now()<j.createdAt.getTime()||Date.now()-j.createdAt.getTime()>15*60000)throw new SmsError(409,'预览已过期，请重新预览');
         if(!j.items.some(i=>i.selected))throw new SmsError(400,'没有选择可导入的记录');if((await this.snapshot(!!j.sensitiveData)).digest!==j.snapshot)throw new SmsError(409,'学生档案已变化，请重新预览');
         const policy=await this.importPermission(actor);
-        for(const i of j.items.filter(i=>i.selected)){if(i.hydroUid){const u=await this.accounts.users.findOne({_id:i.hydroUid});if(!u||u.uname!==i.username||this.accounts.protected(u,policy.admins))throw new SmsError(409,'待绑定账号已变化，请重新预览');}else if(await this.accounts.users.findOne({unameLower:i.username}))throw new SmsError(409,'用户名已被占用，请重新预览');}
+        for(const i of j.items.filter(i=>i.selected)){if(i.hydroUid){const u=await this.accounts.users.findOne({_id:i.hydroUid});if(!u||u.uname!==i.username||this.accounts.protected(u,policy.admins))throw new SmsError(409,'待绑定账号已变化，请重新预览');}else if(await this.accounts.users.findOne({unameLower:i.username?.toLowerCase()}))throw new SmsError(409,'用户名已被占用，请重新预览');}
         await this.students.audit(actor,'students.import.start',id,['basic','hydroUid',...j.sensitiveData?['sensitive','internalNote']:[]]);await this.jobs.updateOne({_id:id,status:'preview'},{$set:{status:'running',startedAt:new Date(),lastActor:actor},$unset:{expiresAt:''}});j=(await this.jobs.findOne({_id:id}))!;
       }
       for(let n=0;n<j.items.length;n++){
