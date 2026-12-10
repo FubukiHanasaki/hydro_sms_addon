@@ -23,7 +23,6 @@ export class ActivationService {
  get jobs(){return this.db.collection<any>('sms_activation_jobs');}
  get challenges(){return this.db.collection<any>('sms_activation_challenges');}
  async init(){
-  await this.pool.createIndex({phone:1},{unique:true,partialFilterExpression:{phone:{$type:'string'}}});
   await this.challenges.createIndex({expiresAt:1},{expireAfterSeconds:0});
   await this.db.collection('sms_activation_names').createIndex({name:1},{unique:true});
   await this.db.collection('sms_activation_writers').createIndex({expiresAt:1},{expireAfterSeconds:0});
@@ -47,80 +46,92 @@ export class ActivationService {
   const r=await this.db.collection('sms_activation_names').findOne({name:name.trim().toLowerCase()});if(r&&r.uid!==uid)throw new SmsError(409,'用户名正在激活，请使用其他用户名');}
  async admin(actor:number){await this.students.requireAdmin(actor);const rows=await this.pool.find({}).sort({_id:1}).limit(1001).toArray();
   const ids=rows.map(r=>r._id),profiles=await this.students.students.find({hydroUid:{$in:ids}}).toArray(),users=await this.db.collection<any>('user').find({_id:{$in:ids}},{projection:{uname:1}}).toArray();
-  return {enabled:await this.enabled(),ready:await this.phone.ready(),rows:rows.slice(0,1000).map(r=>({uid:r._id,studentName:profiles.find(s=>s.hydroUid===r._id)?.basic.name??r.studentName??'',username:users.find(u=>u._id===r._id)?.uname??'',phone:r.phone??'',status:r.status,targetUid:r.targetUid??null})),jobs:await this.jobs.find({state:{$ne:'complete'}},{projection:{_id:1,from:1,to:1,state:1,error:1,passwordReady:1}}).limit(20).toArray()};
+  return {enabled:await this.enabled(),ready:await this.phone.ready(),rows:rows.slice(0,1000).map(r=>({uid:r._id,studentName:profiles.find(s=>s.hydroUid===r._id)?.basic.name??r.studentName??'',username:users.find(u=>u._id===r._id)?.uname??'',status:r.status,targetUid:r.targetUid??null})),jobs:await this.jobs.find({state:{$ne:'complete'}},{projection:{_id:1,from:1,to:1,state:1,error:1,passwordReady:1}}).limit(20).toArray()};
  }
  async configure(actor:number,value:unknown){await this.students.requireAdmin(actor);const b=object(value);if(typeof b.enabled!=='boolean'||Object.keys(b).some(k=>k!=='enabled'))throw new SmsError(400,'激活配置无效');if(b.enabled&&!await this.phone.ready())throw new SmsError(503,'手机认证接口尚未就绪，暂不能接管注册入口');
   await this.db.collection('sms_activation_control').updateOne({_id:'global' as any},{$set:{enabled:b.enabled,updatedAt:new Date(),updatedBy:actor},$inc:{revision:1}});await this.students.audit(actor,'activation.configure','global',['enabled']);return {enabled:b.enabled};}
  async poolPreview(actor:number,rows:unknown){await this.students.requireAdmin(actor);if(!Array.isArray(rows)||!rows.length||rows.length>1000)throw new SmsError(400,'每次导入 1–1000 条激活名单');
-  const seenUid=new Set<number>(),seenPhone=new Set<string>(),result=[];
-  for(let n=0;n<rows.length;n++){try{const b=object(rows[n]),uid=positiveInt(Number(b.uid)),phone=activationPhone(b.phone);if(seenUid.has(uid)||seenPhone.has(phone))throw new SmsError(409,'名单内 UID 或激活手机号重复');seenUid.add(uid);seenPhone.add(phone);
+  const seenUid=new Set<number>(),result=[];
+  for(let n=0;n<rows.length;n++){try{const b=object(rows[n]),uid=positiveInt(Number(b.uid));if(seenUid.has(uid))throw new SmsError(409,'名单内 UID 重复');seenUid.add(uid);
    const u=await this.protected(uid),s=await this.students.students.findOne({hydroUid:uid});if(!s)throw new SmsError(409,'账号尚未绑定学生档案');if(b.name&&text(b.name,80,'姓名')!==s.basic.name)throw new SmsError(409,'姓名与学生档案不一致');
-   if(await this.db.collection('oauth').findOne({platform:'phone',uid,id:{$ne:phone}}))throw new SmsError(409,'此账号已经绑定其他手机号，请由管理员核对');
-   const prior=await this.pool.findOne({_id:uid});if(prior&&prior.status!=='pending')throw new SmsError(409,'此账号已经进入接管流程或已经退役');if(prior?.phone&&prior.phone!==phone)throw new SmsError(409,'此账号已有其他激活手机号，请由管理员核对');
-   if(await this.pool.findOne({phone,_id:{$ne:uid}}))throw new SmsError(409,'此手机号已用于其他学生激活');
-   result.push({row:n+2,uid,phone,name:s.basic.name,username:u.uname,fingerprint:identityFingerprint([u._id,u.uname,u.priv,s._id,s.version,prior?.phone??null]),error:''});
+   const prior=await this.pool.findOne({_id:uid});if(prior&&prior.status!=='pending')throw new SmsError(409,'此账号已经进入接管流程或已经退役');
+   result.push({row:n+2,uid,name:s.basic.name,studentId:s._id,username:u.uname,fingerprint:identityFingerprint([u._id,u.uname,u.priv,s._id,s.version,prior?.status??null]),error:''});
   }catch(e){if(!(e instanceof SmsError))throw e;result.push({row:n+2,error:e.message});}}
   return result;
  }
  async enroll(actor:number,value:unknown){await this.students.requireAdmin(actor);const b=object(value);if(b.confirmDisable!==true)throw new SmsError(400,'请确认名单中的账号将立即停用，等待学生激活');const rows=await this.poolPreview(actor,b.rows);if(rows.some(r=>r.error))throw new SmsError(409,'请先处理名单中的错误');
   return studentLock(this.db,async verify=>{await requireNoStudentBatch(this.db);if(await this.busy())throw new SmsError(409,'有接管正在进行');
-   for(const r of rows){await verify();const fresh=(await this.poolPreview(actor,[{uid:r.uid,phone:r.phone}]))[0];if(fresh.error||fresh.fingerprint!==r.fingerprint)throw new SmsError(409,'名单已变化，请重新预览');
-    try{await this.pool.updateOne({_id:r.uid},{$setOnInsert:{originalUsername:r.username,createdAt:new Date(),createdBy:actor},$set:{studentName:r.name,phone:r.phone,status:'preparing'}},{upsert:true});}catch(e){if((e as any).code===11000)throw new SmsError(409,'激活手机号已被占用');throw e;}
+   for(const r of rows){await verify();const fresh=(await this.poolPreview(actor,[{uid:r.uid,name:r.name}]))[0];if(fresh.error||fresh.fingerprint!==r.fingerprint)throw new SmsError(409,'名单已变化，请重新预览');
+    await this.pool.updateOne({_id:r.uid},{$setOnInsert:{originalUsername:r.username,createdAt:new Date(),createdBy:actor},$set:{studentName:r.name,studentId:r.studentId,status:'preparing'}},{upsert:true});
     await this.finishEnrollment(r.uid!);
-   }await this.students.audit(actor,'activation.enroll','pool',['uid','phone']);return {count:rows.length};
+   }await this.students.audit(actor,'activation.enroll','pool',['uid','student']);return {count:rows.length};
   });
  }
  async finishEnrollment(uid:number){const r=await this.pool.findOne({_id:uid,status:'preparing'});if(!r)return;const u=await this.db.collection<any>('user').findOne({_id:uid});if(!u)throw new SmsError(409,'待激活账号不存在');await this.host.privileges(uid,u.priv&~this.host.profilePrivilege);await this.host.password(uid,randomBytes(32).toString('base64url'));await this.host.revoke(uid);await this.pool.updateOne({_id:uid,status:'preparing'},{$set:{status:'pending'}});}
- async editPhone(actor:number,value:unknown){await this.students.requireAdmin(actor);const b=object(value),uid=positiveInt(Number(b.uid)),phone=activationPhone(b.phone),previous=text(b.previousPhone??'',40,'原激活手机号');
-  return studentLock(this.db,async verify=>{await requireNoStudentBatch(this.db);if(await this.jobs.findOne({state:{$ne:'complete'},$or:[{from:uid},{to:uid}]}))throw new SmsError(409,'此账号正在接管，不能修改激活手机号');
-   const p=await this.pool.findOne({_id:uid,status:'pending'});if(!p||(p.phone??'')!==previous)throw new SmsError(409,'激活名单已变化，请刷新后修改');await this.protected(uid);
-   if(await this.db.collection('oauth').findOne({platform:'phone',uid,id:{$ne:phone}}))throw new SmsError(409,'账号已验证其他手机号，请联系管理员核对');
-   await verify();try{const result=await this.pool.updateOne({_id:uid,status:'pending',...(p.phone?{phone:p.phone}:{phone:{$exists:false}})},{$set:{phone,updatedBy:actor,updatedAt:new Date()}});if(!result.matchedCount)throw new SmsError(409,'激活名单已变化，请刷新后修改');}catch(e){if((e as any).code===11000)throw new SmsError(409,'手机号已用于其他学生激活');throw e;}
-   await this.students.audit(actor,'activation.phone',String(uid),['phone']);return {saved:true};
-  });
+ async lookup(session:string,value:unknown){
+  if(!await this.enabled())throw new SmsError(404,'账号激活尚未开放');
+  const name=text(value,80,'学生姓名').normalize('NFKC').trim();if(!name)throw new SmsError(400,'请输入学生姓名');
+  const pools=await this.pool.find({status:'pending'},{projection:{_id:1}}).toArray();
+  const unfinished=await this.jobs.find({state:{$ne:'complete'},from:{$in:pools.map(p=>p._id)}}).toArray();
+  const profiles=await this.students.students.find({$or:[{hydroUid:{$in:pools.map(p=>p._id)}},{_id:{$in:unfinished.map(j=>j.studentId)}}]}).toArray();
+  const matches=profiles.filter(s=>s.basic.name.normalize('NFKC').trim()===name);
+  if(matches.length>10)throw new SmsError(409,'同名学生较多，请联系教务确认档案');
+  const candidates=[];
+  for(const student of matches){
+   const job=unfinished.find(j=>j.studentId===student._id),pool=pools.find(p=>p._id===(job?.from??student.hydroUid));if(!pool)continue;
+   const id=randomUUID(),memberships=await this.db.collection('domain.user').find({uid:pool._id,join:true}).toArray();
+   const domains=await this.db.collection<any>('domain').find({_id:{$in:memberships.map(m=>m.domainId).filter(d=>d!=='system')}}).toArray();
+   await this.challenges.insertOne({_id:id,session:sha(session),from:pool._id,selectedStudentId:student._id,selectedStudentVersion:student.version,state:'selected',expiresAt:new Date(Date.now()+900000)});
+   candidates.push({selection:id,name:student.basic.name,grade:student.basic.grade??'',school:student.basic.school??'',classes:domains.map(d=>d.name||d._id)});
+  }
+  return {candidates};
  }
- async send(session:string,value:unknown){if(!await this.enabled())throw new SmsError(404,'账号激活尚未开放');if(!await this.phone.ready())throw new SmsError(503,'手机认证服务暂不可用');const phone=activationPhone(value),id=randomUUID();
-  await this.challenges.insertOne({_id:id,session:sha(session),phone,state:'sending',attempts:0,expiresAt:new Date(Date.now()+900000)});
+ async send(session:string,value:unknown,selection?:unknown){
+  if(!await this.enabled())throw new SmsError(404,'账号激活尚未开放');if(!await this.phone.ready())throw new SmsError(503,'手机认证服务暂不可用');
+  const selected=await this.challenge(session,selection,['selected']),phone=activationPhone(value),id=randomUUID();
+  if(!await this.pool.findOne({_id:selected.from,status:'pending'}))throw new SmsError(409,'学生档案已被激活，请重新选择');
+  await this.challenges.insertOne({_id:id,session:sha(session),phone,from:selected.from,selectedStudentId:selected.selectedStudentId,selectedStudentVersion:selected.selectedStudentVersion,state:'sending',attempts:0,expiresAt:new Date(Date.now()+900000)});
   try{await this.phone.send(phone,id);await this.challenges.updateOne({_id:id,state:'sending'},{$set:{state:'sent'}});}catch(e){await this.challenges.deleteOne({_id:id});throw e;}return {id};
  }
- private async challenge(session:string,id:unknown,states:string[]){const r=await this.challenges.findOne({_id:text(id,40,'激活验证'),session:sha(session),expiresAt:{$gt:new Date()},state:{$in:states}});if(!r)throw new SmsError(409,'手机验证已失效，请重新验证');return r;}
+ private async challenge(session:string,id:unknown,states:string[]){const r=await this.challenges.findOne({_id:text(id,40,'激活验证'),session:sha(session),expiresAt:{$gt:new Date()},state:{$in:states}});if(!r)throw new SmsError(409,'激活验证已失效，请重新选择档案并验证');return r;}
  async verify(session:string,id:unknown,value:unknown){const c=await this.challenge(session,id,['sent']),code=text(value,8,'验证码');if(!/^\d{4,8}$/.test(code))throw new SmsError(400,'请输入短信验证码');
   const taken=await this.challenges.findOneAndUpdate({_id:c._id,state:'sent',attempts:{$lt:5}},{$inc:{attempts:1},$set:{state:'verifying'}},{returnDocument:'after'});if(!taken)throw new SmsError(409,'验证正在进行或尝试过多，请重新获取验证码');
   let valid=false;try{valid=await this.phone.verify(c.phone,c._id,code);}catch(e){await this.challenges.updateOne({_id:c._id,state:'verifying'},{$set:{state:'sent'}});throw e;}
   if(!valid){await this.challenges.updateOne({_id:c._id,state:'verifying'},{$set:{state:'sent'}});throw new SmsError(400,'验证码不正确或已过期');}
   await this.challenges.updateOne({_id:c._id,state:'verifying'},{$set:{state:'verified',expiresAt:new Date(Date.now()+900000)}});return this.preview(session,c._id);
  }
- async preview(session:string,id:unknown){const c=await this.challenge(session,id,['verified','running','complete']);if(c.state==='complete')return {state:'complete',username:c.username};
+ async preview(session:string,id:unknown){const c=await this.challenge(session,id,['verified','running','complete']);if(!c.selectedStudentId&&!c.resumeJob&&!await this.jobs.findOne({_id:c._id}))throw new SmsError(409,'请重新按姓名选择学生档案');if(c.state==='complete')return {state:'complete',username:c.username};
   const own=await this.jobs.findOne({_id:c.resumeJob??c._id});if(own?.state==='complete'){await this.challenges.updateOne({_id:c._id},{$set:{state:'complete',username:own.username}});return {state:'complete',username:own.username};}
   if(c.state==='running')return {state:'running',id:c._id};
-  const unfinished=await this.jobs.findOne({phone:c.phone,state:{$ne:'complete'}});
+  const unfinished=await this.jobs.findOne({from:c.from,state:{$ne:'complete'}});
+  if(unfinished&&unfinished.phone!==c.phone)throw new SmsError(409,'此学生已有未完成的接管，请使用原验证手机号继续');
   if(unfinished){
    await this.challenges.updateOne({_id:c._id},{$set:{resumeJob:unfinished._id}});
    if(unfinished.passwordReady){void this.resume(unfinished._id).catch(()=>{});return {state:'running',id:c._id};}
    const student=await this.students.students.findOne({_id:unfinished.studentId});
    return {state:'confirm',id:c._id,name:student?.basic.name??'',username:unfinished.username,existing:unfinished.from!==unfinished.to,passwordRequired:true,resuming:true,classes:[]};
   }
-  const source=await this.pool.findOne({phone:c.phone,status:'pending'}),relation=await this.phoneAccount(c.phone);
+  const source=await this.pool.findOne({_id:c.from,status:'pending'}),relation=await this.phoneAccount(c.phone);
   const to=relation?.uid as number|undefined;if(to){const existing=await this.protected(to);if(!(existing.priv&this.host.profilePrivilege)&&source?._id!==to)throw new SmsError(409,'手机号绑定的账号已停用，请联系管理员');}
-  if(!source){const bound=to?await this.students.students.findOne({hydroUid:to}):null;return bound?{state:'already-active',username:(await this.db.collection<any>('user').findOne({_id:to}))?.uname}:{state:'unmatched'};}
-  const student=await this.students.students.findOne({hydroUid:source._id});if(!student)throw new SmsError(409,'激活名单与学生档案不一致，请联系教务');
+  if(!source)throw new SmsError(409,'选中的学生已被激活或名单已变化，请重新选择');
+  const student=await this.students.students.findOne({_id:c.selectedStudentId,hydroUid:source._id,version:c.selectedStudentVersion});if(!student)throw new SmsError(409,'学生档案已变化，请重新选择');
   const target=to??source._id,other=await this.students.students.findOne({hydroUid:target});if(other&&other._id!==student._id)throw new SmsError(409,'现有账号已绑定另一名学生，请联系教务');if(target!==source._id&&await this.blocked(target))throw new SmsError(409,'现有账号状态异常，请联系教务');
   const memberships=await this.db.collection('domain.user').find({uid:source._id,join:true}).toArray(),domains=await this.db.collection<any>('domain').find({_id:{$in:memberships.map(m=>m.domainId)}}).toArray();
-  const user=await this.db.collection<any>('user').findOne({_id:target}),username=defaultActivationUsername(student.basic.name);
+  const user=await this.db.collection<any>('user').findOne({_id:target}),username=to?user?.uname:defaultActivationUsername(student.basic.name);
   await this.challenges.updateOne({_id:c._id,state:'verified'},{$set:{from:source._id,to:target,studentId:student._id,studentVersion:student.version}});
   return {state:'confirm',id:c._id,name:student.basic.name,username,currentUsername:user?.uname,existing:!!to&&target!==source._id,passwordRequired:!to||target===source._id,classes:domains.filter(d=>d._id!=='system').map(d=>d.name||d._id)};
  }
  async checkName(session:string,id:unknown,value:unknown){const c=await this.challenge(session,id,['verified']);const name=activationUsername(value,this.host);const u=await this.db.collection<any>('user').findOne({unameLower:name.toLowerCase()});const reserved=await this.db.collection('sms_activation_names').findOne({name:name.toLowerCase()});
   if(c.resumeJob){const j=await this.jobs.findOne({_id:c.resumeJob,phone:c.phone});return {name,available:!!j&&j.username===name};}
   return {name,available:!!c.from&&(!u||[c.from,c.to].includes(u._id))&&!reserved};}
- async confirm(session:string,value:unknown){const b=object(value);if(Object.keys(b).some(k=>!['id','username','password','verifyPassword','acknowledge'].includes(k)))throw new SmsError(400,'激活参数无效');const c=await this.challenge(session,b.id,['verified','running','complete']);if(c.state==='complete')return {state:'complete',username:c.username};if(c.state==='running'){await this.resume(c.resumeJob??c._id);return this.preview(session,c._id);}
+ async confirm(session:string,value:unknown){const b=object(value);if(Object.keys(b).some(k=>!['id','username','password','verifyPassword','acknowledge'].includes(k)))throw new SmsError(400,'激活参数无效');const c=await this.challenge(session,b.id,['verified','running','complete']);if(!c.selectedStudentId&&!c.resumeJob&&!await this.jobs.findOne({_id:c._id}))throw new SmsError(409,'请重新按姓名选择学生档案');if(c.state==='complete')return {state:'complete',username:c.username};if(c.state==='running'){await this.resume(c.resumeJob??c._id);return this.preview(session,c._id);}
   const pending=await this.jobs.findOne({_id:c.resumeJob??c._id,phone:c.phone,state:{$ne:'complete'}});if(pending){
    if(b.acknowledge!==true||b.username!==pending.username)throw new SmsError(409,'请确认原接管任务中的学生和用户名');
    if(!pending.passwordReady){const p=password(b.password);if(p!==b.verifyPassword)throw new SmsError(400,'两次密码输入不一致');await studentLock(this.db,async verify=>{
     const other=await this.busy();if(other&&other._id!==pending._id)throw new SmsError(409,'其他账号正在接管，请稍后重试');
     await this.protected(pending.from);const currentTarget=await this.protected(pending.to);if(currentTarget.priv!==pending.targetPriv)throw new SmsError(409,'接管账号权限已变化，请联系管理员');
-    const relation=await this.phoneAccount(c.phone);if(relation&&relation.uid!==pending.to)throw new SmsError(409,'手机号绑定已变化，请联系教务');
-    if(!await this.pool.findOne({_id:pending.from,status:'pending',phone:c.phone}))throw new SmsError(409,'激活名单已变化，请联系教务');
+    const relation=await this.phoneAccount(c.phone);if((relation?.uid??pending.from)!==pending.to)throw new SmsError(409,'手机号绑定已变化，请联系教务');
+    if(!await this.pool.findOne({_id:pending.from,status:'pending'}))throw new SmsError(409,'激活名单已变化，请联系教务');
     if(!await this.students.students.findOne({_id:pending.studentId,hydroUid:pending.from})||await this.students.students.findOne({hydroUid:pending.to,_id:{$ne:pending.studentId}}))throw new SmsError(409,'学生绑定已变化，请联系教务');
     await this.db.collection('sms_activation_fence').updateOne({_id:'global' as any,job:pending._id},{$setOnInsert:{job:pending._id,from:pending.from,to:pending.to,at:new Date()}},{upsert:true});
     try{
@@ -137,11 +148,12 @@ export class ActivationService {
   if(required||b.password){newPassword=password(b.password);if(newPassword!==b.verifyPassword)throw new SmsError(400,'两次密码输入不一致');}
   return studentLock(this.db,async verify=>{
    await requireNoStudentBatch(this.db);if(await this.busy())throw new SmsError(409,'账号接管正在处理，请稍后重试');
-   const from=await this.protected(fresh.from),to=await this.protected(fresh.to),pool=await this.pool.findOne({_id:fresh.from,status:'pending',phone:fresh.phone});
+   const from=await this.protected(fresh.from),to=await this.protected(fresh.to),pool=await this.pool.findOne({_id:fresh.from,status:'pending'});
    if(fresh.from!==fresh.to&&!(to.priv&this.host.profilePrivilege))throw new SmsError(409,'接管账号已停用，请联系管理员');
    if(!pool||await this.students.students.findOne({hydroUid:fresh.to,_id:{$ne:fresh.studentId}}))throw new SmsError(409,'绑定关系已变化，请重新验证');
    const profile=await this.students.students.findOne({_id:fresh.studentId,hydroUid:fresh.from,version:fresh.studentVersion});if(!profile)throw new SmsError(409,'学生资料已变化，请重新验证');
-   const relation=await this.phoneAccount(fresh.phone);if(relation&&relation.uid!==fresh.to)throw new SmsError(409,'手机绑定已变化，请重新验证');
+   const relation=await this.phoneAccount(fresh.phone);if((relation?.uid??fresh.from)!==fresh.to)throw new SmsError(409,'手机绑定已变化，请重新验证');
+   if(await this.db.collection('oauth').findOne({platform:'phone',uid:fresh.to,id:{$ne:fresh.phone}}))throw new SmsError(409,'接收账号已经绑定其他手机号，请联系教务核对');
    if(await this.db.collection('offline_judge_jobs').findOne({state:{$in:['confirming','queued','running','judging','attention','interrupted']}})||await this.db.collection('sms_rating_reviews').findOne({state:'confirming'})||await this.db.collection('sms_exam_deletions').findOne({state:{$ne:'complete'}}))throw new SmsError(409,'请先完成正在进行的比赛评测或核验，再激活账号');
    if(!(await this.checkName(session,c._id,username)).available)throw new SmsError(409,'用户名已被使用，请修改');
    // Claim the global migration fence before reading foreign keys. Native and
