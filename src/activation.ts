@@ -7,7 +7,7 @@ import type {RatingService} from './rating';
 import type {UserGateway} from './account-management';
 import {ActivationMigration,identityFingerprint} from './activation-migration';
 import {studentLock,requireNoStudentBatch} from './student-lock';
-import {SmsError} from './types';
+import {SmsError,basicView} from './types';
 import {object,positiveInt,text} from './validation';
 
 export interface ActivationPhone {ready():Promise<boolean>;send(phone:string,nonce:string):Promise<void>;verify(phone:string,nonce:string,code:string):Promise<boolean>}
@@ -82,7 +82,7 @@ export class ActivationService {
    const id=randomUUID(),memberships=await this.db.collection('domain.user').find({uid:pool._id,join:true}).toArray();
    const domains=await this.db.collection<any>('domain').find({_id:{$in:memberships.map(m=>m.domainId).filter(d=>d!=='system')}}).toArray();
    await this.challenges.insertOne({_id:id,session:sha(session),from:pool._id,selectedStudentId:student._id,selectedStudentVersion:student.version,state:'selected',expiresAt:new Date(Date.now()+900000)});
-   candidates.push({selection:id,name:student.basic.name,grade:student.basic.grade??'',school:student.basic.school??'',classes:domains.map(d=>d.name||d._id)});
+   candidates.push({selection:id,name:student.basic.name,grade:student.basic.grade??'',school:student.basic.school??'',basic:basicView(student.basic),classes:domains.map(d=>d.name||d._id)});
   }
   return {candidates};
  }
