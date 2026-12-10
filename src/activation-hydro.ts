@@ -62,7 +62,7 @@ export async function installActivation(ctx:Context,students:StudentService,rati
  function privatePage(h:any){h.response.addHeader('Cache-Control','private, no-store');h.response.addHeader('Vary','Cookie, Authorization');}
  class SmsActivationPage extends Handler {
   noCheckPermView=true;
-  async get(){privatePage(this);this.response.template='sms_activation.html';this.response.body={page_name:'sms_activation',smsActivationEnabled:await activation.enabled()};}
+  async get(){privatePage(this);this.response.template='sms_activation.html';this.response.body={page_name:'sms_activation',smsActivationEnabled:await activation.enabled(),smsActivationPreview:this.context.query.preview==='1'};}
  }
  class SmsActivationApi extends Handler {
   noCheckPermView=true;

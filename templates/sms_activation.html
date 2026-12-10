@@ -1,13 +1,14 @@
 {% extends "layout/basic.html" %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/activation.css?v=activation-20261210-r2">
-<div class="row"><main class="columns"><section id="sms-activation" class="section visible sms-activation" data-enabled="{{ '1' if smsActivationEnabled else '0' }}">
+<div class="row"><main class="columns"><section id="sms-activation" class="section visible sms-activation" data-enabled="{{ '1' if smsActivationEnabled and not smsActivationPreview else '0' }}">
   <header class="section__header"><h1 class="section__title">账号激活</h1></header>
   <div class="section__body">
+    {% if smsActivationPreview %}<p class="activation-identity" role="status">界面预览 · 示例数据，不发送短信或保存账号信息。</p>{% endif %}
     <ol class="activation-steps" aria-label="激活进度"><li aria-current="step">手机验证</li><li>学生确认</li><li>完成激活</li></ol>
     <p id="activation-error" class="activation-error" role="alert" hidden></p>
-    <div id="activation-unavailable" {% if smsActivationEnabled %}hidden{% endif %}>账号激活尚未开放，请联系教务。</div>
-    <form id="activation-phone-form" {% if not smsActivationEnabled %}hidden{% endif %}>
+    <div id="activation-unavailable" {% if smsActivationEnabled or smsActivationPreview %}hidden{% endif %}>账号激活尚未开放，请联系教务。<a href="?preview=1">预览激活流程</a></div>
+    <form id="activation-phone-form" {% if not smsActivationEnabled and not smsActivationPreview %}hidden{% endif %}>
       <label class="activation-field">手机号<input id="activation-phone" class="textbox" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required></label>
       <div class="activation-code-row"><label class="activation-field">短信验证码<input id="activation-code" class="textbox" type="text" autocomplete="one-time-code" inputmode="numeric" minlength="4" maxlength="8" required></label><button id="activation-send" type="button" class="rounded button">获取验证码</button></div>
       <div class="activation-actions"><button id="activation-verify" type="submit" class="primary rounded button" disabled>验证手机号</button></div>
@@ -24,5 +25,9 @@
     <div id="activation-result" hidden><h2 id="activation-result-title"></h2><p id="activation-result-text" role="status"></p><a id="activation-login" class="primary rounded button" href="{{ url('user_login') }}">前往登录</a></div>
   </div>
 </section></main></div>
+{% if smsActivationPreview %}
+<script src="/sms-addon/activation-preview.js?v=activation-20261210-r3" defer></script>
+{% else %}
 <script src="/sms-addon/activation.js?v=activation-20261210-r2" defer></script>
+{% endif %}
 {% endblock %}
