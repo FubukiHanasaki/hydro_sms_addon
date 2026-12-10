@@ -18,18 +18,30 @@ export function usernameBase(name: string, prefix='') {
   return combined.length < 6 ? `${combined.padEnd(5, '0')}1` : combined.slice(0, 27);
 }
 export interface CreatedAccount { uid: number; username: string; activationPending?:boolean }
-export interface AccountGateway { provision(name: string, requestKey: string, preferredUsername?: string): Promise<CreatedAccount> }
+export function activationPoolChoice(value:unknown, fallback=true) {
+  if(value===undefined)return fallback;
+  if(typeof value!=='boolean')throw new SmsError(400,'激活池选项无效');
+  return value;
+}
+export interface AccountGateway { provision(name: string, requestKey: string, preferredUsername?: string, joinActivationPool?:boolean): Promise<CreatedAccount> }
 export class HydroAccounts implements AccountGateway {
-  constructor(private db: Db, private createUser: (mail: string, username: string, password: string) => Promise<number>) {}
-  async provision(name: string, requestKey: string, preferredUsername?: string): Promise<CreatedAccount> {
+  constructor(private db: Db, private createUser: (mail: string, username: string, password: string, joinActivationPool?:boolean) => Promise<number>) {}
+  async provision(name: string, requestKey: string, preferredUsername?: string, joinActivationPool?:boolean): Promise<CreatedAccount> {
+    const pending=activationPoolChoice(joinActivationPool,!!(await this.db.collection('sms_activation_control').findOne({_id:'global' as any}))?.enabled);
     const users = this.db.collection<{ _id: number; uname: string; unameLower: string; mailLower: string }>('user');
     // A stable internal email lets a retried/parallel request recover the same
     // account if Hydro committed it before the student record was written.
     const mail = `sms-${requestKey}@accounts.invalid`;
+    const receipt=async(user:{_id:number;uname:string})=>{
+      // Also repair enrollment after Hydro committed the user but pool storage failed.
+      if(pending)await this.db.collection('sms_activation_accounts').updateOne({_id:user._id as any},{$setOnInsert:{status:'pending',originalUsername:user.uname,createdAt:new Date()}},{upsert:true});
+      const state=await this.db.collection('sms_activation_accounts').findOne({_id:user._id as any});
+      return {uid:user._id,username:user.uname,...state&&state.status!=='active'?{activationPending:true}:{}};
+    };
     const recover = async () => {
       const user = await users.findOne({ mailLower: mail });
       if (user) await this.db.collection('domain.user').updateOne({ uid: user._id, domainId: 'system' }, { $set: { join: true } }, { upsert: true });
-      return user ? { uid: user._id, username: user.uname, ...await this.db.collection('sms_activation_accounts').findOne({_id:user._id as any})?{activationPending:true}:{} } : null;
+      return user ? receipt(user) : null;
     };
     const existing = await recover();
     if (existing) return existing;
@@ -39,8 +51,8 @@ export class HydroAccounts implements AccountGateway {
       const username = suffix ? `${base}${suffix}` : base;
       if (await users.findOne({ unameLower: username.toLowerCase() }, { projection: { _id: 1 } })) { if (preferredUsername) throw new SmsError(409, '预览用户名已被占用'); continue; }
       try {
-        const uid=await this.createUser(mail,username,username);
-        return {uid,username,...await this.db.collection('sms_activation_accounts').findOne({_id:uid as any})?{activationPending:true}:{}};
+        const uid=await this.createUser(mail,username,username,pending);
+        return receipt({_id:uid,uname:username});
       } catch (error) {
         const account = await recover();
         if (account) return account;

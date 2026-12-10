@@ -29,8 +29,8 @@ import { SmsError } from './src/types';
 export const name = 'hydro-sms-addon';
 
 export async function apply(ctx: Context) {
-  const studentAccount=async(mail:string,username:string,password:string)=>{
-    const pending=!!(await ctx.db.db.collection('sms_activation_control').findOne({_id:'global' as any}))?.enabled;
+  const studentAccount=async(mail:string,username:string,password:string,joinActivationPool?:boolean)=>{
+    const pending=joinActivationPool??!!(await ctx.db.db.collection('sms_activation_control').findOne({_id:'global' as any}))?.enabled;
     const uid=await UserModel.create(mail,username,pending?randomBytes(32).toString('base64url'):password,undefined,'127.0.0.1',pending?PRIV.PRIV_DEFAULT&~PRIV.PRIV_USER_PROFILE:PRIV.PRIV_DEFAULT);
     if(pending)await ctx.db.db.collection('sms_activation_accounts').updateOne({_id:uid as any},{$setOnInsert:{status:'pending',originalUsername:username,createdAt:new Date()}},{upsert:true});
     return uid;

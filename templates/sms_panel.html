@@ -1,7 +1,7 @@
 {% extends "layout/basic.html" %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/contest-visibility.css?v=20261122">
-<link rel="stylesheet" href="/sms-addon/panel.css?build=username-prefix-20261210-domain-sidebar-v2-20261129">
+<link rel="stylesheet" href="/sms-addon/panel.css?activation-choice=20261210&build=username-prefix-20261210-domain-sidebar-v2-20261129">
 <div id="sms-app" class="sms-shell row" data-scope-domain="{{ smsWorkspace.id }}" data-scope-tabs="{% for item in smsWorkspace.tabs %}{{ item.tab }} {% endfor %}" data-exams="{{ smsExams }}" data-home-domains="{{ url('home_domain') }}" data-api="{{ smsApi }}" data-me="{{ smsMe }}" data-permissions="{{ smsPermissions }}" data-audit="{{ smsAudit }}" data-users="{{ smsUsers }}" data-filters="{{ smsFilters }}" data-domains="{{ smsDomains }}" data-classes="{{ smsClasses }}" data-accounts="{{ smsAccounts }}" data-rating="{{ smsRating }}" data-rating-history="{{ smsRatingHistory }}" data-rating-import="{{ smsRatingImport }}" data-rating-contests="{{ smsRatingContests }}">
   <div class="medium-9 columns sms-main">
     <div class="typo"><blockquote id="sms-notice" class="sms-notice" role="status" aria-live="polite" hidden></blockquote></div>
@@ -128,8 +128,8 @@
 <script src="/sms-addon/attendance-import.js?build=attendance-20261129-r2" defer></script>
 <script src="/sms-addon/teaching.js?build=attendance-20261129-r2" defer></script>
 <script src="/sms-addon/teachers.js?build=design-fixes-20261108" defer></script>
-<script src="/sms-addon/bulk.js?v=20261022-quiet-exports" defer></script>
-<script src="/sms-addon/student-import.js?build=username-prefix-20261210" defer></script>
+<script src="/sms-addon/bulk.js?v=activation-choice-20261210" defer></script>
+<script src="/sms-addon/student-import.js?build=activation-choice-20261210" defer></script>
 <script src="/sms-addon/schedule-batch.js?build=headers-20261023" defer></script>
 <link rel="stylesheet" href="/sms-addon/academic.css?v=20261022-permission-layout">
 <script src="/sms-addon/academic.js?build=attendance-20261129-r2" defer></script>

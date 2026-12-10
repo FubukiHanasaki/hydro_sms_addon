@@ -508,3 +508,5 @@
 
 .sms-import-dialog .sms-import-prefix { width: 240px; max-width: 100%; margin-bottom: 12px; }
 .sms-import-file-meta .sms-import-prefix { margin-bottom: 0; }
+
+.sms-import-dialog .sms-activation-option,.sms-bulk-dialog .sms-activation-option{display:flex!important;align-items:center;gap:8px;margin:12px 0!important;font-size:inherit!important}.sms-import-file-meta .sms-activation-option{margin:0!important}.sms-activation-option input[type=checkbox]{width:16px;height:16px;flex:none;margin:0!important}

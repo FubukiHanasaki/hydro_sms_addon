@@ -3,14 +3,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Db } from 'mongodb';
 import { StudentService } from './service';
 import { AccountManagement } from './account-management';
-import { usernameBase, type AccountGateway } from './accounts';
+import { usernameBase, activationPoolChoice, type AccountGateway } from './accounts';
 import { SmsError, type Student } from './types';
 import { object } from './validation';
 import { studentLock, requireNoStudentBatch } from './student-lock';
 const GRADES = ['一年级','二年级','三年级','四年级','五年级','六年级','七年级','八年级','九年级','高一','高二','高三','已毕业'];
 type Kind = 'promotion' | 'provision' | 'password';
 interface Item { id: string; name: string; uid?: number; username?: string; version: number; grade?: string; status?: string; revision?: number; afterGrade?: string; afterStatus?: string; expectedRevision?: number; done?: boolean; undone?: boolean; error?: string }
-interface Job { _id: string; actor: number; kind: Kind; status: 'preview'|'running'|'completed'|'undoing'|'undone'; createdAt: Date; sequence?: number; expiresAt?: Date; lastActor?: number; startedAt?: Date; completedAt?: Date; undoneAt?: Date; undoneBy?: number; items: Item[]; skipped: { id: string; name: string; reason: string }[]; snapshot: string; warning: string; generation: string; }
+interface Job { joinActivationPool?:boolean;_id: string; actor: number; kind: Kind; status: 'preview'|'running'|'completed'|'undoing'|'undone'; createdAt: Date; sequence?: number; expiresAt?: Date; lastActor?: number; startedAt?: Date; completedAt?: Date; undoneAt?: Date; undoneBy?: number; items: Item[]; skipped: { id: string; name: string; reason: string }[]; snapshot: string; warning: string; generation: string; }
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 export class BulkService {
   constructor(private db: Db, private students: StudentService, private accounts: AccountManagement, private provisioner: AccountGateway) {}
@@ -20,12 +20,14 @@ export class BulkService {
   async rows() { return this.students.students.find({}, { projection: { 'basic.name': 1, 'basic.grade': 1, 'basic.status': 1, hydroUid: 1, version: 1, gradeRevision: 1, gradeBatch: 1 } }).sort({_id:1}).toArray(); }
   digest(rows: Student[]) { return hash(rows.map(s => [s._id,s.basic.name,s.basic.grade,s.basic.status,s.hydroUid??null,s.version,s.gradeRevision??0])); }
   async generation() { return hash(await this.jobs.find({kind:'promotion', status:{$ne:'preview'}}, {projection:{status:1,undoneAt:1}}).sort({_id:1}).toArray()); }
-  summary(j: Job, canUndo = false) { return { id:j._id,kind:j.kind,status:j.status,actor:j.actor,lastActor:j.lastActor,createdAt:j.createdAt,startedAt:j.startedAt,completedAt:j.completedAt,undoneAt:j.undoneAt,warning:j.warning,total:j.items.length,done:j.items.filter(i=>i.done).length,undone:j.items.filter(i=>i.undone).length,skipped:j.skipped.length,canUndo }; }
+  summary(j: Job, canUndo = false) { return { id:j._id,kind:j.kind,joinActivationPool:j.joinActivationPool,status:j.status,actor:j.actor,lastActor:j.lastActor,createdAt:j.createdAt,startedAt:j.startedAt,completedAt:j.completedAt,undoneAt:j.undoneAt,warning:j.warning,total:j.items.length,done:j.items.filter(i=>i.done).length,undone:j.items.filter(i=>i.undone).length,skipped:j.skipped.length,canUndo }; }
   async history(actor: number) { const kinds:Kind[]=[];for(const kind of ['promotion','provision','password'] as Kind[])try{await this.permission(actor,kind);kinds.push(kind);}catch{}if(!kinds.length)throw new SmsError(403,'没有批量操作记录权限'); const latest=await this.jobs.find({kind:'promotion',status:'completed'}).sort({sequence:-1}).limit(1).next(); return (await this.jobs.find({status:{$ne:'preview'},kind:{$in:kinds}}).sort({createdAt:-1}).limit(100).toArray()).map(j=>this.summary(j,j._id===latest?._id)); }
   async detail(actor: number, id: string) { if(!(await this.students.me(actor)).admin&&!(await Promise.all(['students.promote','accounts.provision','accounts.password'].map(code=>this.students.authorization.can(actor,code,[])))).some(Boolean))throw new SmsError(403,'没有批量操作权限');const j=await this.jobs.findOne({_id:id});if(j)await this.permission(actor,j.kind);if(!j)throw new SmsError(404,'批次不存在');if(j.status==='preview'&&j.actor!==actor)throw new SmsError(403,'预览不属于当前管理员');return {...this.summary(j),items:j.items,skippedItems:j.skipped}; }
   async preview(actor: number, value: unknown) {
-    const b=object(value);this.students.checkFields(b,['kind','resumeIds','uids']);
+    const b=object(value);this.students.checkFields(b,['kind','resumeIds','uids','joinActivationPool']);
     const kind=String(b.kind) as Kind;if(!['promotion','provision','password'].includes(kind))throw new SmsError(400,'批量操作无效');await this.permission(actor,kind);
+    if(kind!=='provision'&&b.joinActivationPool!==undefined)throw new SmsError(400,'仅补建账号可设置加入激活池');
+    const joinActivationPool=kind==='provision'?activationPoolChoice(b.joinActivationPool):undefined;
     return studentLock(this.db, async()=>{
       await requireNoStudentBatch(this.db);const rows=await this.rows();let items:Item[]=[],skipped:Job['skipped']=[];let warning='';
       if(kind==='promotion'){
@@ -45,7 +47,7 @@ export class BulkService {
         for(const uid of b.uids as number[]){const u=await this.accounts.users.findOne({_id:uid});if(!u)throw new SmsError(400,`UID ${uid} 不存在`);if(this.accounts.protected(u,policy.admins))throw new SmsError(403,`UID ${uid} 为受保护账号`);const state=await this.accounts.states.findOne({_id:uid});if(state?.pendingOperation)throw new SmsError(409,'所选账号存在未完成的批量重置');items.push({id:String(uid),uid,username:u.uname,name:rows.find(s=>s.hydroUid===uid)?.basic.name||'',version:state?.version??0});}
       }
       if(items.length>2000)throw new SmsError(400,'单批最多 2000 名学生，请先缩小待处理范围');
-      const j:Job={_id:randomUUID(),actor,kind,status:'preview',createdAt:new Date(),expiresAt:new Date(Date.now()+15*60000),items,skipped,snapshot:this.digest(rows),warning,generation:await this.generation()};await this.jobs.insertOne(j);
+      const j:Job={_id:randomUUID(),actor,kind,joinActivationPool,status:'preview',createdAt:new Date(),expiresAt:new Date(Date.now()+15*60000),items,skipped,snapshot:this.digest(rows),warning,generation:await this.generation()};await this.jobs.insertOne(j);
       return {...this.summary(j),items,skippedItems:skipped,suspended:kind==='promotion'?rows.filter(s=>s.basic.status==='休学'&&GRADES.includes(s.basic.grade)&&s.basic.grade!=='已毕业').map(s=>({id:s._id,name:s.basic.name,grade:s.basic.grade})):[]};
     });
   }
@@ -79,7 +81,7 @@ export class BulkService {
             const existing=await this.db.collection<{_id:number;uname:string}>('user').findOne({mailLower:`sms-${key}@accounts.invalid`});
             if(s.hydroUid&&s.hydroUid!==existing?._id)throw new SmsError(409,'学生已绑定其他账号');
             if(!s.hydroUid&&s.version!==i.version)throw new SmsError(409,'学生资料已变化');
-            const created=existing?{uid:existing._id as number,username:String(existing.uname)}:await this.provisioner.provision(i.name,key,i.username);
+            const created=await this.provisioner.provision(i.name,key,i.username,j.joinActivationPool);
             if(!s.hydroUid){const r=await this.students.students.updateOne({_id:i.id,version:i.version,hydroUid:{$in:[null as never]}},{$set:{hydroUid:created.uid,updatedAt:new Date(),updatedBy:actor},$inc:{version:1}});if(!r.matchedCount)throw new SmsError(409,'账号已创建，绑定未完成，请继续本批次');}
             i.uid=created.uid;i.username=created.username;
           }else await this.accounts.update(actor,i.uid,{action:'password',password,version:i.version},`${id}:${i.uid}`);

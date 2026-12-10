@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Db } from 'mongodb';
-import { AccountGateway, usernameBase, normalizeUsernamePrefix } from './accounts';
+import { AccountGateway, usernameBase, normalizeUsernamePrefix, activationPoolChoice } from './accounts';
 import { AccountManagement } from './account-management';
 import { StudentService } from './service';
 import { Student, SmsError, BASIC_FIELDS, SENSITIVE_FIELDS } from './types';
@@ -12,7 +12,7 @@ import { round } from './rating-core';
 import { IMPORT_FIELDS, parseStudentFile, guessMapping } from './student-import-file';
 type ImportKind='create'|'bind'|'duplicate'|'suspect'|'error'|'skip';
 interface ImportItem { row:number;basic:Student['basic'];provided:string[];sensitive?:Student['sensitive'];internalNote?:string;supplementFields?:string[];kind:ImportKind;reason:string;selected:boolean;username?:string;hydroUid?:number;targetId?:string;targetVersion?:number;matches:{id:string;name:string;grade:string;school:string}[];done?:boolean;error?:string;studentId?:string; accountCreated?:boolean;rating?:{rating:number;recordedAt:string};profileDone?:boolean;ratingDone?:boolean;ratingOnly?:boolean;ratingDuplicate?:boolean; }
-interface ImportJob { _id:string;actor:number;lastActor?:number;filename:string;createdAt:Date;expiresAt?:Date;startedAt?:Date;completedAt?:Date;status:'preview'|'running'|'rating-pending'|'completed';snapshot:string;items:ImportItem[];ratingRevision?:number;sensitiveData?:boolean;usernamePrefix?:string }
+interface ImportJob { _id:string;actor:number;lastActor?:number;filename:string;createdAt:Date;expiresAt?:Date;startedAt?:Date;completedAt?:Date;status:'preview'|'running'|'rating-pending'|'completed';snapshot:string;items:ImportItem[];ratingRevision?:number;sensitiveData?:boolean;usernamePrefix?:string;joinActivationPool?:boolean }
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const keyFor=(id:string,row:number)=>hash(['student-import',id,row]).slice(0,32);
 const PRIVATE_FIELDS=[...SENSITIVE_FIELDS,'internalNote'] as const;
@@ -30,11 +30,12 @@ export class StudentImportService {
     return patch;
   }
   private async privatePermission(actor:number,j:ImportJob){if(j.sensitiveData)await this.students.requireAction(actor,'students.sensitive');}
-  view(j:ImportJob,detail=false){return {id:j._id,actor:j.actor,lastActor:j.lastActor,filename:j.filename,status:j.status,usernamePrefix:j.usernamePrefix??'',createdAt:j.createdAt,startedAt:j.startedAt,completedAt:j.completedAt,total:j.items.length,selected:j.items.filter(i=>i.selected).length,done:j.items.filter(i=>i.done).length,counts:Object.fromEntries(['create','bind','duplicate','suspect','error',...j.items.some(i=>i.kind==='skip')?['skip']:[]].map(k=>[k,j.items.filter(i=>i.kind===k).length])),ratingCount:j.items.filter(i=>i.selected&&i.rating).length,ratingDone:j.items.filter(i=>i.ratingDone).length,...(detail?{items:j.items}:{})};}
+  view(j:ImportJob,detail=false){return {id:j._id,actor:j.actor,lastActor:j.lastActor,filename:j.filename,status:j.status,usernamePrefix:j.usernamePrefix??'',joinActivationPool:j.joinActivationPool,createdAt:j.createdAt,startedAt:j.startedAt,completedAt:j.completedAt,total:j.items.length,selected:j.items.filter(i=>i.selected).length,done:j.items.filter(i=>i.done).length,counts:Object.fromEntries(['create','bind','duplicate','suspect','error',...j.items.some(i=>i.kind==='skip')?['skip']:[]].map(k=>[k,j.items.filter(i=>i.kind===k).length])),ratingCount:j.items.filter(i=>i.selected&&i.rating).length,ratingDone:j.items.filter(i=>i.ratingDone).length,...(detail?{items:j.items}:{})};}
   async history(actor:number){await this.importPermission(actor);return (await this.jobs.find({status:{$ne:'preview'}}).sort({createdAt:-1}).limit(100).toArray()).map(j=>this.view(j));}
   async detail(actor:number,id:string){await this.importPermission(actor);const j=await this.jobs.findOne({_id:id});if(!j)throw new SmsError(404,'导入批次不存在');if(j.status==='preview'&&j.actor!==actor)throw new SmsError(403,'预览不属于当前管理员');await this.privatePermission(actor,j);return this.view(j,true);}
   async preview(actor:number,value:unknown){
-    const policy=await this.importPermission(actor),b=object(value);this.students.checkFields(b,['filename','headers','rows','mapping','allowNewRows','skipRows','usernamePrefix']);
+    const policy=await this.importPermission(actor),b=object(value);this.students.checkFields(b,['filename','headers','rows','mapping','allowNewRows','skipRows','usernamePrefix','joinActivationPool']);
+    const joinActivationPool=activationPoolChoice(b.joinActivationPool);
     const usernamePrefix=normalizeUsernamePrefix(b.usernamePrefix);
     const filename=text(b.filename,160,'文件名');if(!Array.isArray(b.headers)||!b.headers.length||b.headers.length>50||b.headers.some(h=>typeof h!=='string'||h.length>100))throw new SmsError(400,'表头无效');
     const headers=b.headers as string[],mapping=object(b.mapping);if(Object.keys(mapping).some(k=>!Object.hasOwn(IMPORT_FIELDS,k))||Object.values(mapping).some(n=>!Number.isInteger(n)||(n as number)<0||(n as number)>=headers.length)||new Set(Object.values(mapping)).size!==Object.values(mapping).length||mapping.name===undefined)throw new SmsError(400,'请将姓名及其他字段分别对应到有效列');
@@ -95,7 +96,7 @@ export class StudentImportService {
         }catch(e){i.kind='error';i.reason=(e as Error).message;i.selected=false;}
         items.push(i);
       }
-      const j:ImportJob={_id:randomUUID(),actor,filename,usernamePrefix,createdAt:new Date(),expiresAt:new Date(Date.now()+15*60000),status:'preview',snapshot:digest,items,sensitiveData,...ratingHead?{ratingRevision:ratingHead.revision}:{}};if(sensitiveData)await this.students.requireAction(actor,'students.sensitive');await this.jobs.insertOne(j);return this.view(j,true);
+      const j:ImportJob={_id:randomUUID(),actor,filename,usernamePrefix,joinActivationPool,createdAt:new Date(),expiresAt:new Date(Date.now()+15*60000),status:'preview',snapshot:digest,items,sensitiveData,...ratingHead?{ratingRevision:ratingHead.revision}:{}};if(sensitiveData)await this.students.requireAction(actor,'students.sensitive');await this.jobs.insertOne(j);return this.view(j,true);
     });
   }
   async execute(actor:number,id:string){
@@ -119,7 +120,7 @@ export class StudentImportService {
           const current=await this.students.students.findOne({_id:studentId});
           if(i.targetId&&(!current||current.version!==i.targetVersion&&!((current as Student&{importBatch?:string}).importBatch===id)))throw new SmsError(409,'已有档案已变化');
           let uid=i.hydroUid,username=i.username;
-          if(!uid){const account=await this.provisioner.provision(i.basic.name,key,i.username);uid=account.uid;username=account.username;}
+          if(!uid){const account=await this.provisioner.provision(i.basic.name,key,i.username,j.joinActivationPool);uid=account.uid;username=account.username;}
           else{const policy=await this.importPermission(actor),user=await this.accounts.users.findOne({_id:uid});if(!user||this.accounts.protected(user,policy.admins)||user.uname!==username)throw new SmsError(409,'待绑定账号已变化');}
           const owner=await this.students.students.findOne({hydroUid:uid});if(owner&&owner._id!==studentId)throw new SmsError(409,'账号已绑定其他学生');
           if(i.targetId){
