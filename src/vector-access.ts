@@ -19,15 +19,22 @@ export function installVectorAccess(
   const memberIds = async (domain: string) =>
     db.collection('domain.user').distinct('uid', { domainId: domain, join: true });
   const allowedStudents = async (actor: number, domain: string, ids: number[]) => {
-    const members = await memberIds(domain),
-      policy = await students.studentPolicy(actor);
+    const members = new Set(await memberIds(domain));
+    const policy = await students.policy();
+    // Class-derived read grants must not turn into global student grants when
+    // the same student joins another domain. Explicit legacy student-ID grants
+    // remain global; retired staff cannot retain them.
+    const legacy =
+      (await auth.departed(actor)) && !(await auth.admin(actor))
+        ? { ...policy, grants: policy.grants.filter((grant) => grant.uid !== actor) }
+        : policy;
+    const filter = (await auth.can(actor, 'students.read', [domain]))
+      ? {}
+      : readFilter(legacy, actor);
     const rows = await students.students
       .find(
         {
-          $and: [
-            readFilter(policy, actor),
-            { hydroUid: { $in: ids.filter((id) => members.includes(id)) } },
-          ],
+          $and: [filter, { hydroUid: { $in: ids.filter((id) => members.has(id)) } }],
         },
         { projection: { hydroUid: 1 } },
       )
@@ -66,22 +73,15 @@ export function installVectorAccess(
       return {
         administrator,
         readTraining,
-        assignTraining: readTraining && (await auth.can(actor, 'courses.update')),
+        assignTraining: readTraining && (await auth.can(actor, 'courses.update', [domain])),
         createProblems: await auth.can(actor, 'problems.create', [domain]),
         updateProblems: await auth.can(actor, 'problems.update', [domain]),
       };
     },
     allowedStudents,
     async canAssign(actor: number, domain: string, target: number) {
-      if (!(await allowedStudents(actor, domain, [target]).then((ids) => ids.includes(target))))
-        return false;
-      if (await auth.admin(actor)) return true;
-      if (await auth.can(actor, 'courses.update', [domain])) return true;
-      const classes = await db
-        .collection('domain.user')
-        .distinct('domainId', { uid: target, join: true });
-      for (const id of classes) if (await auth.can(actor, 'courses.update', [id])) return true;
-      return false;
+      if (!(await auth.can(actor, 'courses.update', [domain]))) return false;
+      return (await allowedStudents(actor, domain, [target])).includes(target);
     },
     canReadContest,
     async filterRecords(actor: number, domain: string, records: any[], nativeManage: boolean) {
