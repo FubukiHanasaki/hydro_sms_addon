@@ -1,3 +1,4 @@
+import { installVectorAccess } from './src/vector-access';
 import { NameService, installNames } from './src/names';
 import { installActivation } from './src/activation-hydro';
 import { randomBytes } from 'node:crypto';
@@ -68,6 +69,7 @@ export async function apply(ctx: Context) {
   const exams = new ExamService(ctx.db.db, service, organization, rating, examHost());
   await exams.init();
   installExams(ctx, exams);
+  installVectorAccess(ctx, ctx.db.db, service, exams);
   let recoveringDeletions=false;
   const recoverDeletions=async()=>{if(recoveringDeletions)return;recoveringDeletions=true;try{await exams.deletion.recover();}finally{recoveringDeletions=false;}};
   ctx.on('app/started',recoverDeletions);
