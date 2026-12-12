@@ -26,7 +26,8 @@
     "csv-parse": "7.0.3",
     "mongodb": "^7.0.0",
     "pinyin-pro": "3.29.5",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "js-yaml": "5.5.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -36,18 +36,18 @@ export function domain(fields:Args={},required:string[]=[]){
 export type Run=(actor:number,args:Args,g:Grant,approval?:any)=>Promise<any>;
 export interface Tool {
   area:Area; title:string; description:string; permission:string; schema:Schema;
-  scope:'domain'|'global'|'list'; requiresAny?:string[]; write?:boolean; preview?:Run; run:Run;
+  scope:'domain'|'global'|'list'; modules?:Area[]; available?:()=>boolean; requiresAny?:string[]; write?:boolean; preview?:Run; reject?:Run; run:Run;
 }
 // Business services return their own approval tickets and version digests.
 function publicSummary(tool:string,summary:Args){
-  const {previewToken,previousHash,...rest}=summary;
+  const {previewToken,previousHash,internalTicket,...rest}=summary;
   if(['students_import','exam_delete','rating_review'].includes(tool))delete rest.id;
   return rest;
 }
 export class Registry {
   constructor(readonly access:Access,readonly tools:Record<string,Tool>){}
   async allowed(g:Grant,t:Tool,domain?:string){
-    if(!g.modules.includes(t.area)||t.write&&!g.write||t.scope==='global'&&g.domains!=='*')return false;
+    if(t.available&&!t.available()||t.modules?.some(m=>!g.modules.includes(m))||!g.modules.includes(t.area)||t.write&&!g.write||t.scope==='global'&&g.domains!=='*')return false;
     const auth=this.access.students.authorization;
     if(t.scope==='global')return auth.can(g.actor,t.permission,[]);
     if(domain!==undefined){
@@ -64,7 +64,7 @@ export class Registry {
     return t.scope==='list' && auth.can(g.actor,t.permission);
   }
   async list(g:Grant){
-    const candidates=Object.entries(this.tools).filter(([,t])=>g.modules.includes(t.area)&&(!t.write||g.write)&&
+    const candidates=Object.entries(this.tools).filter(([,t])=>(!t.available||t.available())&&(!t.modules||t.modules.every(m=>g.modules.includes(m)))&&g.modules.includes(t.area)&&(!t.write||g.write)&&
       (t.scope!=='global'||g.domains==='*'));
     const codes=[...new Set(candidates.flatMap(([,t])=>[t.permission,...(t.requiresAny||[])]))];
     const {scopes}=await this.access.students.authorization.dependencyScopes(g.actor,undefined,Date.now(),codes);
@@ -94,7 +94,7 @@ export class Registry {
     try{
       const t=await this.check(g,name,args);
       target=[args.domainId,args.contestId,args.homeworkId,args.id,args.uid,args.batchId,args.pid].filter(Boolean).join('/');
-      if(t.write){
+      if(t.write&&name!=='file_upload'){
         await this.access.limit('writes:'+g._id,20);
         await this.access.limit('actor-writes:'+g.actor,40);
       }
@@ -158,6 +158,7 @@ export class Registry {
       ensure((p.revision??0)===(g.revision??0),'授权已变更，请重新发起操作',409);
       if(!approve){
         await this.access.pending.updateOne({_id:id},{$unset:{args:1,summary:1}});
+        await this.tools[p.tool]?.reject?.(actor,p.args,g,p.summary);
         await this.access.log(g,p.tool,'已驳回',id);
         return {state:'denied'};
       }
@@ -168,8 +169,9 @@ export class Registry {
       ensure(p.expiresAt>new Date(),'确认操作已过期',409);
       const result=await t.run(actor,p.args,g,p.summary);
       // Keep only non-sensitive identifiers for the originating client to poll.
-      const receipt:Record<string,string|number|boolean>={};
-      for(const key of ['id','pid','contestId','homeworkId','version','state','status','saved','published','deleted','done']){
+      const receipt:Record<string,any>={};
+      if(Array.isArray(result?.pids)&&result.pids.every(Number.isSafeInteger))receipt.pids=result.pids;
+      for(const key of ['id','uid','count','added','skipped','pid','contestId','homeworkId','fileId','rid','trainingId','runId','version','state','status','saved','published','deleted','done']){
         if(['number','string','boolean'].includes(typeof result?.[key]))receipt[key]=result[key];
       }
       await this.access.pending.updateOne({_id:id},{$set:{state:'done',result:receipt},$unset:{args:1,summary:1}});

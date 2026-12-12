@@ -66,6 +66,12 @@
   function describe(s){
     const localTime=new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'long'});
     const fields={
+      fileId:'文件编号',sha256:'文件 SHA-256',added:'写入数',replaced:'覆盖文件',renames:'重命名',remove:'移除',
+      tags:'标签',label:'展示题号',code:'源码',input:'输入',mode:'模式',lang:'编程语言',config:'配置文件',
+      rule:'赛制',visibility:'显示方式',visibleAt:'公开时间',invitationRequired:'需要邀请码',changeInvitation:'修改邀请码',
+      maintainers:'维护者',maintainer:'维护者',classIds:'参赛班级',scores:'各题分值',rated:'计入 Rating',archived:'归档',
+      recipient:'收件人',action:'操作',message:'消息',pinned:'置顶',changes:'变更',rows:'明细',disabledImmediately:'立即停用',
+      trainingId:'训练 ID',dag:'训练节点',requireNids:'先修节点',langs:'允许语言',ioLocked:'IO 已锁定',
       homeworkId:'作业 ID',assignedTo:'分配范围',assign:'指定分组（空表示全域）',deadline:'正常截止',endAt:'最终截止',beginAt:'开始时间',
       penalties:'补交计分',afterHours:'逾期小时',percent:'保留分数百分比',files:'附件数',effect:'影响',claimed:'已领取人数',problemCount:'题数',state:'状态',
       domainId:'班级与子域',contestId:'比赛 ID',title:'标题',content:'正文',previousTitle:'原标题',hidden:'隐藏题目',owner:'创建者 UID',pid:'题目 ID',pids:'题目编号',
@@ -80,12 +86,13 @@
       displayName:'显示名',profileName:'档案姓名',enrollmentDate:'入学日期',currentStage:'学习阶段'
     };
     function render(v,level,key){
-      if(['beginAt','deadline','endAt'].includes(key)&&typeof v==='string'&&Number.isFinite(Date.parse(v)))
+      if(['beginAt','deadline','endAt','visibleAt','lockAt'].includes(key)&&typeof v==='string'&&Number.isFinite(Date.parse(v)))
         return localTime.format(new Date(v));
       if(key==='state'&&Object.hasOwn({upcoming:1,open:1,late:1,closed:1},v))
         return {upcoming:'未开始',open:'进行中',late:'补交中',closed:'已截止'}[v];
       if(v===null||v===undefined||v==='')return '无';
       if(typeof v==='boolean')return v?'是':'否';
+      if(typeof v==='string'&&['content','code','config'].includes(key))return '\n'+v.split('\n').map(line=>'  '.repeat(level)+line).join('\n');
       if(typeof v!=='object')return JSON.stringify(v);
       const pad='  '.repeat(level);
       if(Array.isArray(v))return v.length?v.map((r,i)=>pad+(i+1)+'. '+render(r,level+1).trimStart()).join('\n'):'无';
@@ -154,11 +161,17 @@
     }
     $('inbox').hidden=!pending.length;
     $('pending').replaceChildren();
+    $('batch').hidden=pending.length<2;
     for(const p of pending){
       const g=grants.find(x=>x._id===p.grant);
       const s=p.summary;
       const detail=[s.domainId,s.title||s.basic?.name,s.overwrite?.required?'将覆盖原有成绩':'',s.published?'将重算 Rating':''].filter(Boolean);
       const item=row(p.title||p.tool,detail.join(' · '),(g?.agent||'已授权客户端')+' · 截止 '+time(p.expiresAt));
+      if(pending.length>1){
+        const select=el('input');select.type='checkbox';select.value=p._id;
+        select.setAttribute('aria-label','选择 '+p.title);
+        item.prepend(select);
+      }
       const details=el('details');
       details.append(el('summary','核对操作内容'),el('pre',describe(s)));
       details.open=true;
@@ -185,6 +198,15 @@
   $('copy-token').onclick=()=>copy('token');
   $('finish').onclick=forget;
   $('new').onclick=()=>openForm();
+  $('approve').onclick=()=>run(async()=>{
+    const ids=selected('pending').reverse();
+    if(!ids.length)throw Error('请先勾选已核对的申请');
+    const actions=ids.map(id=>state.pending.find(p=>p._id===id));
+    if(!await SmsConfirm('将按提交顺序执行 '+ids.length+' 项操作。'+actions.map(p=>p.title+'（'+(p.summary.domainId||'全局')+'）').join('、')+'。遇错停止，已执行的操作不会回滚。','确认执行'))return;
+    const r=await send({action:'approveBatch',ids});
+    await load();
+    message('已完成 '+r.done.length+' 项。'+(r.failed?'已停止，'+r.message:''),!!r.failed);
+  });
   $('refresh').onclick=()=>run(load);
   $('mode').onchange=()=>$('write-info').hidden=$('mode').value!=='write';
   $('all').onchange=()=>$('domains').hidden=$('all').checked;

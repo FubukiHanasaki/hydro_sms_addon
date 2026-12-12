@@ -27,49 +27,7 @@ export function decodeSource(bytes:Uint8Array,name:string,encoding:unknown='auto
 export async function readArchive(bytes: Uint8Array,encoding:unknown='auto', flexible = false): Promise<InputRow[] & { ignoredFiles: string[] }> {
   decodeSource(new Uint8Array(), '代码', encoding);
   if (!bytes.length || bytes.length > LIMITS.zip) bad('ZIP 必须为 1 字节至 10 MB');
-  const reader = new ZipReader(new Uint8ArrayReader(bytes), { useWebWorkers: false, filenameEncoding: encoding==='big5'?'big5':'gb18030' });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
-  let expanded = 0;
-  try {
-    const files = new Map<string, FileEntry>();
-    const names = new Set<string>(),directories=new Set<string>();
-    let count = 0, declared = 0;
-    for await (const entry of reader.getEntriesGenerator()) {
-      if (++count > LIMITS.entries) bad('ZIP 条目过多');
-      const name = safePath(entry.filename, entry.directory);
-      const key = name.toLocaleLowerCase('en-US');
-      if (names.has(key)) bad('ZIP 存在重复路径或大小写冲突');
-      names.add(key);
-      const mode = (entry.externalFileAttributes >>> 16) & 0xf000;
-      if (mode && mode !== 0x8000 && mode !== 0x4000) bad('ZIP 不允许链接或特殊文件');
-      if (entry.encrypted) bad('不支持加密 ZIP');
-      if (entry.directory) {directories.add(name);continue;}
-      if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0) bad('ZIP 文件大小无效');
-      const limit = name === 'submissions.csv' ? LIMITS.manifest : LIMITS.expanded;
-      if (entry.uncompressedSize > limit) bad(`${name} 超出大小限制`);
-      if (![0, 8].includes(entry.compressionMethod)) bad('仅支持普通存储或 Deflate ZIP');
-      if ((declared += entry.uncompressedSize) > LIMITS.expanded) bad('ZIP 解压总大小超过 20 MB');
-      files.set(name, entry);
-    }
-    async function read(entry: Entry, limit: number): Promise<Uint8Array> {
-      if (entry.directory) return bad('不能读取目录');
-      if (entry.uncompressedSize > limit) return bad(`${entry.filename} 超出大小限制`);
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      await entry.getData(new WritableStream<Uint8Array>({
-        write(chunk) {
-          length += chunk.byteLength; expanded += chunk.byteLength;
-          if (length > limit || expanded > LIMITS.expanded) { controller.abort(); bad('实际解压大小超过限制'); }
-          chunks.push(chunk.slice());
-        },
-      }), { checkSignature: true, signal: controller.signal, useWebWorkers: false });
-      if (length !== entry.uncompressedSize) bad('ZIP 文件大小与声明不一致');
-      const result = new Uint8Array(length);
-      let offset = 0;
-      for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
-      return result;
-    }
+  return inspectZip(bytes,encoding,LIMITS.entries,LIMITS.expanded,async(files,directories,read)=>{
     const metadata = (p:string) => p.split('/').some(part => part.startsWith('.') || part === '__MACOSX');
     const paths = [...directories, ...files.keys()].filter(path => !metadata(path.split('/')[0]));
     const top = new Set(paths.filter(p => p.includes('/')).map(p => p.split('/')[0]));
@@ -147,6 +105,67 @@ export async function readArchive(bytes: Uint8Array,encoding:unknown='auto', fle
       rows.push({ line: index + 2, uid: +uidText, problem, file: filename, language, code:code.trim()?code:'',...!code.trim()?{blank:true}:{}, encoding:decoded.encoding, hash: createHash('sha256').update(code.trim()?code:'').digest('hex') });
     }
     return Object.assign(rows,{ignoredFiles:[...files.keys()].filter(p=>p!==manifestName&&!used.has(p))});
+  });
+}
+
+export function unpackData(bytes:Uint8Array){
+  const max=256*1024*1024;
+  return inspectZip(bytes,'auto',4096,max,async(files,_,read)=>{
+    const data=new Map<string,Buffer>();
+    for(const [name,entry] of files){
+      if(name.split('/').some(n=>n.startsWith('.')||n==='__MACOSX'))continue;
+      data.set(name,Buffer.from((await read(entry,max)).buffer as ArrayBuffer));
+    }
+    if(!data.size)bad('压缩包没有可用文件');
+    return data;
+  });
+}
+async function inspectZip<T>(bytes:Uint8Array,encoding:unknown,maxEntries:number,max:number,
+  work:(files:Map<string,FileEntry>,directories:Set<string>,read:(entry:Entry,limit:number)=>Promise<Uint8Array>)=>Promise<T>){
+  const reader = new ZipReader(new Uint8ArrayReader(bytes), { useWebWorkers: false, filenameEncoding: encoding==='big5'?'big5':'gb18030' });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  let expanded = 0;
+  try {
+    const files = new Map<string, FileEntry>();
+    const names = new Set<string>(),directories=new Set<string>();
+    let count = 0, declared = 0;
+    for await (const entry of reader.getEntriesGenerator()) {
+      if (++count > maxEntries) bad('ZIP 条目过多');
+      const name = safePath(entry.filename, entry.directory);
+      const key = name.toLocaleLowerCase('en-US');
+      if (names.has(key)) bad('ZIP 存在重复路径或大小写冲突');
+      names.add(key);
+      const mode = (entry.externalFileAttributes >>> 16) & 0xf000;
+      if (mode && mode !== 0x8000 && mode !== 0x4000) bad('ZIP 不允许链接或特殊文件');
+      if (entry.encrypted) bad('不支持加密 ZIP');
+      if (entry.directory) {directories.add(name);continue;}
+      if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0) bad('ZIP 文件大小无效');
+      const limit = name === 'submissions.csv' ? LIMITS.manifest : max;
+      if (entry.uncompressedSize > limit) bad(`${name} 超出大小限制`);
+      if (![0, 8].includes(entry.compressionMethod)) bad('仅支持普通存储或 Deflate ZIP');
+      if ((declared += entry.uncompressedSize) > max) bad('ZIP 解压总大小超过限制');
+      files.set(name, entry);
+    }
+    async function read(entry: Entry, limit: number): Promise<Uint8Array> {
+      if (entry.directory) return bad('不能读取目录');
+      if (entry.uncompressedSize > limit) return bad(`${entry.filename} 超出大小限制`);
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      await entry.getData(new WritableStream<Uint8Array>({
+        write(chunk) {
+          length += chunk.byteLength; expanded += chunk.byteLength;
+          if (length > limit || expanded > max) { controller.abort(); bad('实际解压大小超过限制'); }
+          chunks.push(chunk.slice());
+        },
+      }), { checkSignature: true, signal: controller.signal, useWebWorkers: false });
+      if (length !== entry.uncompressedSize) bad('ZIP 文件大小与声明不一致');
+      const result = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+      return result;
+    }
+    return await work(files,directories,read);
   } catch (error) {
     if (error instanceof ImportError) throw error;
     throw new ImportError(400, 'ZIP 无法读取、校验失败或处理超时');

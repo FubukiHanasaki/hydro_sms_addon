@@ -1,11 +1,13 @@
 // Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later.
 import { ObjectId } from 'mongodb';
-import { ContestModel, PERM, ProblemModel, RecordModel, StorageModel, UserModel } from 'hydrooj';
+import { ContestModel, PERM, ProblemModel, RecordModel, SettingModel, StorageModel, UserModel } from 'hydrooj';
+import { resources } from './resources';
+import { operations } from './operations';
 import { NameService } from '../names';
 import { zonedInstant } from '../validation';
 import { Access, digest, ensure } from './access';
 import { nativeAccess, statuses } from './native';
-import { arr, choice, domain, num, obj, str, type Args, type Tool } from './registry';
+import { arr, choice, domain, flag, num, obj, str, type Args, type Tool } from './registry';
 
 const homeworkId=str('作业 ID，24 位十六进制',24);
 const page=num('页码，从 1 开始',1,10000);
@@ -232,6 +234,29 @@ export function homeworkTools(a:Access):Record<string,Tool>{
 
   const read={area:'homework',scope:'domain',permission:'homework.read'} as const;
   return {
+    ...resources(a,'homework','homework.update','homeworkId','作业',async(u,b,g)=>{
+      ensure(g.modules.includes('files'),'请授予文件传输权限',403);
+      const {t,has}=await load(u,b);
+      ensure(has(owns(t,u)?PERM.PERM_EDIT_HOMEWORK_SELF:PERM.PERM_EDIT_HOMEWORK),'缺少作业编辑权限',403);
+      return {doc:t,save:v=>ContestModel.edit(b.domainId,t.docId,v)};
+    }),
+    homework_settings:operations(a,'office').change('homework.update','调整作业维护者、语言与计分',{homeworkId,maintainer:arr(num('维护者 UID'),30,0),
+      langs:arr(str('语言 ID'),80,0),rated:flag('原生 Rated')},['homeworkId'],async(u,b,g)=>{
+      ensure(g.modules.includes('homework'),'需要作业授权',403);
+      const {t,has}=await load(u,b);
+      ensure(has(owns(t,u)?PERM.PERM_EDIT_HOMEWORK_SELF:PERM.PERM_EDIT_HOMEWORK),'缺少作业编辑权限',403);
+      const {domainId,homeworkId,...changes}=b;
+      ensure(Object.keys(changes).length&&(!b.langs||b.langs.every((l:string)=>Object.hasOwn(SettingModel.langs,l))),'请选择设置并核对语言');
+      for(const uid of b.maintainer||[])ensure(await a.org.joined(domainId,uid),'维护者不是子域成员');
+      return {view:{homeworkId,title:t.title,changes},stamp:t,execute:async()=>{
+        await ContestModel.edit(domainId,t.docId,changes);return {homeworkId,saved:true};
+      }};
+    }),
+    homework_claim:operations(a,'personal').change('homework.read','本人领取作业',{homeworkId},['homeworkId'],async(u,b)=>{
+      const {t,has}=await load(u,b);
+      ensure(has(PERM.PERM_ATTEND_HOMEWORK)&&t.endAt>new Date()&&!(await ContestModel.getStatus(b.domainId,t.docId,u))?.attend,'已领取或不可领取');
+      return {view:{...b,title:t.title,endAt:t.endAt},execute:async()=>{await ContestModel.attend(b.domainId,t.docId,u);return {saved:true};}};
+    }),
     homework_list:{...read,title:'查询作业',description:'按正常截止时间倒序列出本子域可见的原生作业，每页 20 份。',
       schema:domain({q:str('标题关键词',80),group,page}),run:list},
     homework_detail:{...read,title:'查看作业详情',description:'查看作业说明、时间、补交计分、分组及当前可见的题目。',

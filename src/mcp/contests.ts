@@ -9,6 +9,8 @@ import { DIFFICULTIES } from '../rating-core';
 import { ImportService } from '../offline-judge/service';
 import { HydroGateway } from '../offline-judge/gateway';
 import { SmsError } from '../types';
+import { take } from './files';
+import { operations } from './operations';
 import { text } from '../validation';
 
 const contestId=str('比赛 ID，24 位十六进制',24),page=num('页码',1,10000),q=str('关键词',80);
@@ -74,6 +76,15 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
     problems:arr(obj({folder:str('题目目录'),pid},['folder','pid']),500),
     files:arr(obj({path:str('包内完整路径',240),include:flag('是否导入')},['path','include']),500)});
   return {
+    contest_join:operations(a,'personal').change('exams.read','本人报名比赛',{contestId,invitation:str('邀请码',64)},['contestId'],async(actor,b,g)=>{
+      const t=await nativeContest(actor,b.domainId,b.contestId,g);
+      await native(actor,b.domainId,PERM.PERM_ATTEND_CONTEST);
+      ensure(t.rule!=='homework'&&t.endAt>new Date()&&(!t._code||t._code===b.invitation),'不可报名或邀请码不正确');
+      ensure(!(await ContestModel.getStatus(b.domainId,t.docId,actor))?.attend,'已经参赛');
+      return {view:{title:t.title,contestId:b.contestId},stamp:[t.beginAt,t.endAt,t.assign,t._code],execute:async()=>{
+        await ContestModel.attend(b.domainId,t.docId,actor,{subscribe:1});return {saved:true};
+      }};
+    }),
     exams_list:{area:'exams',title:'查询模拟赛',description:'按班级查询可见模拟赛，按开赛时间倒序。',permission:'exams.read',scope:'domain',
       schema:domain({q,page}),async run(actor,b,g){
         const list=await exams.list(actor,{q:b.q,classId:b.domainId,page:b.page});
@@ -225,14 +236,24 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
       async run(actor,b,g){await offlineCheck(actor,b,g);return {batches:(await offline.history(actor,b.domainId,b.contestId)).filter(j=>j.state!=='preview'||j.actor===actor)};}},
     offline_results:{area:'offline',title:'查看评测结果',description:'按批次查看匹配、单题分数与状态，不返回源码。',scope:'domain',permission:'exams.submit',
       schema:domain({batchId},['batchId']),run:batch},
-    offline_preview:{area:'offline',title:'上传离线代码包',description:'上传 ZIP 的 Base64 内容并预览，默认自动识别语言，不会正式导入。',scope:'domain',permission:'exams.submit',write:true,
-      schema:domain({contestId,zipBase64:str('Base64 编码的 ZIP，原包最多 5 MiB',6990508),language:str('auto 或语言 ID',64)},['contestId','zipBase64']),
+    offline_recover:operations(a,'offline').change('exams.submit','取消预览或恢复中断批次',{batchId,revision,action:choice('cancel','resume')},['batchId','revision','action'],async(actor,b,g)=>{
+      const v=await batch(actor,b,g);
+      ensure(v.revision===b.revision,'批次版本已变化');
+      return {view:{...b,title:v.title,state:v.state},execute:async()=>{
+        const job=await (b.action==='cancel'?offline.cancel:offline.resume).call(offline,actor,b.domainId,b.batchId,b.revision);
+        return {id:job.id,state:job.state};
+      }};
+    }),
+    offline_preview:{area:'offline',title:'上传离线代码包',description:'用 fileId（最多 10 MiB）或 ZIP 的 Base64 内容并预览，默认自动识别语言，不会正式导入。',scope:'domain',permission:'exams.submit',write:true,
+      schema:domain({contestId,fileId:str('上传文件编号'),encoding:choice('auto','utf-8','gb18030','big5','utf-16le','utf-16be'),zipBase64:str('Base64 编码的 ZIP，原包最多 5 MiB',6990508),language:str('auto 或语言 ID',64)},['contestId']),
       async run(actor,b,g){
         await offlineCheck(actor,b,g);
+        ensure(!!b.zipBase64!==!!b.fileId,'请提供一个代码包');
+        if(b.fileId)return offline.preview(actor,b.domainId,b.contestId,(await take(a,g,b.fileId,10*1024*1024)).data,undefined,b.language||'auto',b.encoding||'auto',true);
         const bytes=Buffer.from(b.zipBase64,'base64');
         ensure(bytes.length<=5*1024*1024,'ZIP 超过 5 MiB，请从比赛页面上传');
         ensure(bytes.toString('base64')===b.zipBase64,'ZIP 编码错误');
-        return offline.preview(actor,b.domainId,b.contestId,bytes,undefined,b.language||'auto','auto',true);
+        return offline.preview(actor,b.domainId,b.contestId,bytes,undefined,b.language||'auto',b.encoding||'auto',true);
       }},
     offline_match:{area:'offline',title:'调整选手与题目匹配',description:'按预览版本修正 UID、题号和勾选文件，返回新批次。',scope:'domain',permission:'exams.submit',write:true,
       schema:domain({batchId,revision,mapping},['batchId','revision','mapping']),async run(actor,b,g){

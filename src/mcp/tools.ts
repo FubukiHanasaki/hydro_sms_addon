@@ -10,9 +10,27 @@ import { BASIC_FIELDS } from '../types';
 import { Access, ensure, inScope } from './access';
 import { arr, choice, domain, flag, num, obj, Registry, str, type Args, type Tool } from './registry';
 import { homeworkTools } from './homework';
+import { judgeTools } from './judge';
+import { trainingTools } from './training';
+import { paperTools } from './paper';
+import { officeTools } from './office';
+import { adminTools } from './admin';
+import { communityTools } from './community';
+import { vectorTools } from './vector';
+import { profilesTools } from './profiles';
+import { transferTools } from './transfer';
+import { bankTools } from './bank';
 import { contestTools } from './contests';
 
 export interface Services {
+  materials:import('../domain-materials').DomainMaterials;
+  accounts:import('../account-management').AccountManagement;
+  activation:import('../activation').ActivationService;
+  bulk:import('../bulk').BulkService;
+  scheduleBatches:import('../schedule-batch').ScheduleBatchService;
+  attendanceImports:import('../attendance-import').AttendanceImportService;
+  memberImports:import('../member-import').MemberImportService;
+  exports:import('../exports').ExportService;
   teachers:TeacherService; academic:AcademicService; teaching:TeachingService; exams:ExamService;
   studentImport:StudentImportService; rating:RatingService;
 }
@@ -104,14 +122,18 @@ export function createRegistry(access:Access,s:Services){
     course_roster:{area:'courses',title:'查询应到学生',description:'按日期获取考勤名单和版本。',scope:'domain',permission:'courses.read',requiresAny:['courses.create','courses.update'],
       schema:domain({date},['date']),run:(actor,b)=>teaching.courseRoster(actor,b.domainId,b.date)},
     course_save:{area:'courses',title:'登记课程和考勤',description:'登记实际课程和完整考勤名单。新建时版本为 0，修改时提供 id。',scope:'domain',permission:'courses.read',requiresAny:['courses.create','courses.update'],write:true,
-      schema:domain({id,version,requestId,...timing,title,content:str('课程内容',3000),remark,lessonId:id,lessonVersion:str('课次版本，取自 schedule_list'),rosterVersion:version,
+      schema:domain({id,version,requestId,...timing,title,content:str('课程内容',3000),remark,examId:str('模拟赛 ID',24),lessonId:id,lessonVersion:str('课次版本，取自 schedule_list'),rosterVersion:version,
         attendance:arr(obj({uid,status:choice('到课','迟到','请假','旷课',''),remark},['uid','status']),1000,0)},
         ['requestId','version','date','start','end','title','teacherUid','attendance']),
       async run(actor,{domainId,...values},g){
         if(values.lessonId)ensure(g.modules.includes('schedules')&&await students.authorization.can(actor,'schedules.read',[domainId]),
           '关联课次需排课模块授权与课表查看权限',403);
         const members=new Set((await org.classDetail(actor,domainId)).students.map(r=>r.hydroUid));
-        ensure(values.attendance.every((r:any)=>members.has(r.uid)),'考勤包含班外账号',403);
+        if(!values.attendance.every((r:any)=>members.has(r.uid))){
+          ensure(g.modules.includes('office')&&g.domains==='*','班外学生需要全部范围和批量教务授权',403);
+          await students.authorization.require(actor,'courses.roster',[domainId]);
+        }
+        const linking=!!values.examId;
         if(values.id){
           const old=await teaching.records.findOne({_id:values.id,domainId,version:values.version});
           ensure(old,'课程不存在或已变化，请重新读取',409);
@@ -120,6 +142,11 @@ export function createRegistry(access:Access,s:Services){
           const prior=new Map(old.attendance.map(entry=>[entry.uid,entry.remark]));
           for(const entry of values.attendance)entry.remark??=prior.get(entry.uid)??'';
         }
+        if(linking){
+          ensure(g.modules.includes('exams')&&g.modules.includes('office'),'新增关联需要模拟赛和批量教务授权',403);
+          const e=await s.exams.exams.findOne({contestId:values.examId,classIds:domainId});
+          ensure(e&&inScope(g,e.domainId)&&e.classIds.every(id=>inScope(g,id))&&await students.authorization.can(actor,'exams.read',e.classIds),'请核对关联比赛权限',403);
+        }
         return teaching.saveCourse(actor,domainId,values);
       }},
     academic_report:{area:'reports',title:'生成教务报表',description:'按班级汇总课次、出勤与异常情况。',scope:'domain',permission:'reports.read',
@@ -127,8 +154,25 @@ export function createRegistry(access:Access,s:Services){
         const {classes,teachers,...report}=await academic.board(actor,{classId:b.domainId,from:b.from,to:b.to,page:b.page});
         return report;
       }},
+    ...judgeTools(access,s),
+    ...trainingTools(access),
+    ...paperTools(access,s),
+    ...officeTools(access,s),
+    ...adminTools(access,s),
+    ...communityTools(access),
+    ...vectorTools(access),
+    ...profilesTools(access,s),
+    ...transferTools(access),
+    ...bankTools(access),
     ...contestTools(access,s),
     ...homeworkTools(access),
   };
+  tools.class_member_import.reject=(actor,b,g,p)=>s.memberImports.cancel(actor,b.domainId,p.internalTicket);
+  for(const [name,t] of Object.entries(tools)){
+    if(name==='homework_settings'||name==='homework_claim')t.modules=['homework'];
+    if(t.area==='office'&&name.startsWith('rating_'))t.modules=['rating'];
+    if(name==='contest_join')t.modules=['exams'];
+    if(t.schema.required?.includes('fileId')||name.endsWith('_download')||name.endsWith('_attachments')||name.endsWith('_attachment_save')||name==='admin_export')t.modules=['files'];
+  }
   return new Registry(access,tools);
 }

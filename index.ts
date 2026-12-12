@@ -96,8 +96,8 @@ export async function apply(ctx: Context) {
   const scheduleBatches = new ScheduleBatchService(ctx.db.db, service, organization, teaching);
   await scheduleBatches.init();
   const mcpAccess = new McpAccess(ctx.db.db,service,organization,activation);
-  await installMcp(ctx,mcpAccess,{teachers,teaching,academic,exams,studentImport,rating});
   const exports = new ExportService(ctx.db.db, service, organization, teaching, rating, accounts, bulk, studentImport, scheduleBatches, academic, exams);
+  await installMcp(ctx,mcpAccess,{teachers,teaching,academic,exams,studentImport,rating,materials,accounts,activation,bulk,scheduleBatches,attendanceImports,memberImports,exports});
   UserModel._deleteUserCache(true, true);
 
   function privateResponse(handler: Handler) {
