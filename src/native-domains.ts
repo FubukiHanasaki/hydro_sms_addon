@@ -33,7 +33,12 @@ export function disableNativeDomainManagement(ctx: Context, organization: Organi
   });
   ctx.on('handler/after/HomeDomain#get', async handler => {
     handler.response.template = 'sms_my_domains.html';
-    handler.response.body.smsManagedDomainIds = (await organization.managementDomains(handler.user._id)).map(domain => domain._id);
+    const [managed, pins] = await Promise.all([organization.managementDomains(handler.user._id), organization.pinnedDomains(handler.user._id)]);
+    const rank = new Map(pins.map((id, i) => [id, i]));
+    const domains: { _id: string }[] = handler.response.body.ddocs;
+    domains.sort((a, b) => (rank.get(b._id) ?? -1) - (rank.get(a._id) ?? -1));
+    handler.response.body.smsPinnedDomainIds = domains.filter(d => rank.has(d._id)).map(d => d._id);
+    handler.response.body.smsManagedDomainIds = managed.map(domain => domain._id);
   });
   // The Nav checker is synchronous. Resolve plugin authority on this request,
   // without deriving management access from a native role or ownership.

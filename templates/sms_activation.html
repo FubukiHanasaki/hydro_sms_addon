@@ -1,12 +1,14 @@
 {% extends "layout/basic.html" %}
 {% block content %}
-<link rel="stylesheet" href="/sms-addon/activation.css?v=activation-20261210-r6">
+<link rel="stylesheet" href="/sms-addon/controls.css?v=ui-20261212-r1">
+<link rel="stylesheet" href="/sms-addon/activation.css?v=ui-20261212-r1">
 <div class="row"><main class="columns"><section id="sms-activation" class="section visible sms-activation" data-enabled="{{ '1' if smsActivationEnabled and not smsActivationPreview else '0' }}">
   <header class="section__header"><h1 class="section__title">账号激活</h1></header>
   <div class="section__body">
     {% if smsActivationPreview %}<p class="activation-identity" role="status">界面预览 · 示例数据，不发送短信或保存账号信息。</p>{% endif %}
     <ol class="activation-steps" aria-label="激活进度"><li aria-current="step">选择学生</li><li>手机验证</li><li>账号设置</li><li>完成</li></ol>
     <p id="activation-error" class="activation-error" role="alert" hidden></p>
+    <div id="activation-active" class="activation-active-notice" role="status" hidden></div>
     <div id="activation-unavailable" {% if smsActivationEnabled or smsActivationPreview %}hidden{% endif %}>账号激活尚未开放，请联系教务。<a href="?preview=1">预览激活流程</a></div>
     <form id="activation-student-form" {% if not smsActivationEnabled and not smsActivationPreview %}hidden{% endif %}>
       <label class="activation-field">学生姓名<input id="activation-name" class="textbox" type="text" autocomplete="off" maxlength="80" required></label>
@@ -39,6 +41,6 @@
 {% if smsActivationPreview %}
 <script src="/sms-addon/activation-preview.js?v=activation-20261210-r6" defer></script>
 {% else %}
-<script src="/sms-addon/activation.js?v=activation-20261210-r6" defer></script>
+<script src="/sms-addon/activation.js?v=activation-20261212" defer></script>
 {% endif %}
 {% endblock %}

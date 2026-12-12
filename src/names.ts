@@ -2,7 +2,7 @@
 import type { Db } from 'mongodb';
 import type { Context } from 'hydrooj';
 import { AuthorizationService } from './authorization';
-export interface AccountName { uid:number; username:string; profileName:string; displayName:string; staff:boolean; canViewProfileName:boolean }
+export interface AccountName { uid:number; username:string; profileName:string; studentProfileName:string; displayName:string; staff:boolean; canViewProfileName:boolean }
 // Name visibility is independent of profile/contact permissions and native Hydro roles.
 export class NameService {
  constructor(private db:Db){}
@@ -30,7 +30,7 @@ export class NameService {
    this.db.collection('sms_students').find({hydroUid:{$in:visible}},{projection:{hydroUid:1,'basic.name':1}}).toArray(),
   ]);
   const teacherMap=new Map(teachers.map(p=>[p.hydroUid,p.basic?.name])),studentMap=new Map(students.map(p=>[p.hydroUid,p.basic?.name]));
-  return new Map(users.map(u=>{const profileName=String(teacherMap.get(u._id)||studentMap.get(u._id)||'');return [u._id,{uid:u._id,username:u.uname,profileName,displayName:profileName&&profileName!==u.uname?`${profileName} (${u.uname})`:u.uname,staff:staff.has(u._id),canViewProfileName:visibleIds===null||visibleIds.has(u._id)}];}));
+  return new Map(users.map(u=>{const profileName=String(teacherMap.get(u._id)||studentMap.get(u._id)||'');return [u._id,{uid:u._id,username:u.uname,profileName,studentProfileName:String(studentMap.get(u._id)||'').trim(),displayName:profileName&&profileName!==u.uname?`${profileName} (${u.uname})`:u.uname,staff:staff.has(u._id),canViewProfileName:visibleIds===null||visibleIds.has(u._id)}];}));
  }
  async project<T>(actor:number,value:T):Promise<T>{
   const ids=new Set<number>(),seen=new WeakSet<object>();
@@ -45,6 +45,7 @@ export class NameService {
     else {out.displayName=name.displayName;out.profileName=name.profileName;}
     if(v.basic&&typeof v.basic.name==='string'&&!name.canViewProfileName)out.basic.name=name.username;
     if(out.capabilities&&v.basic)out.capabilities.editName=name.canViewProfileName;
+    if('studentProfileName'in v)out.studentProfileName=name.studentProfileName;
     if('studentName'in v)out.studentName=name.canViewProfileName?(name.profileName||v.studentName||null):null;
     if(typeof v.name==='string')out.name=name.displayName;
    }

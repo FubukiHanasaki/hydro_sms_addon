@@ -7,17 +7,17 @@
     <tr>
       <td><img src="{{ avatarUrl(ddoc.avatar|default(''), 32) }}" width="32" height="32" alt=""></td>
       <td>
-        {% set pinned = handler.user.pinnedDomains.includes(ddoc._id) %}
+        {% set starred = handler.user.pinnedDomains.includes(ddoc._id) %}
         <form class="star-form form--inline" action="{{ url('home_domain') }}?id={{ ddoc._id|urlencode }}" method="post" data-sms-domain-star>
-          <input type="hidden" name="operation" value="star"><input type="hidden" name="star" value="{{ 'false' if pinned else 'true' }}">
-          <button type="submit" class="sms-domain-star{{ ' activated' if pinned else '' }}" aria-label="{{ '取消收藏' if pinned else '收藏' }} {{ ddoc.name }}" aria-pressed="{{ 'true' if pinned else 'false' }}">
-            <span class="icon icon-star{{ '' if pinned else '--outline' }}" aria-hidden="true"></span>
+          <input type="hidden" name="operation" value="star"><input type="hidden" name="star" value="{{ 'false' if starred else 'true' }}">
+          <button type="submit" class="sms-domain-star{{ ' activated' if starred else '' }}" aria-label="{{ '取消收藏' if starred else '收藏' }} {{ ddoc.name }}" aria-pressed="{{ 'true' if starred else 'false' }}">
+            <span class="icon icon-star{{ '' if starred else '--outline' }}" aria-hidden="true"></span>
           </button>
         </form>
         {{ ddoc.name }} ({{ ddoc._id }})
       </td>
       <td>{{ role[ddoc._id]|default('default') }}</td>
-      <td><a class="typo-a" href="{{ url('homepage', domainId=ddoc._id) }}">{{ _('Visit') }}</a>{% if smsManagedDomainIds.includes(ddoc._id) %} · <a class="typo-a" href="{{ url('sms_domain_manage', domainId=ddoc._id) }}">管理域</a>{% endif %}</td>
+      <td><div class="sms-org-actions" data-domain-id="{{ ddoc._id }}" data-domain-name="{{ ddoc.name }}" data-pinned="{{ 'true' if smsPinnedDomainIds.includes(ddoc._id) else 'false' }}"><a class="typo-a" href="{{ url('homepage', domainId=ddoc._id) }}">{{ _('Visit') }}</a>{% if smsManagedDomainIds.includes(ddoc._id) %} <a class="typo-a" href="{{ url('sms_domain_manage', domainId=ddoc._id) }}">管理域</a>{% endif %}</div></td>
     </tr>
   {% else %}
     <tr><td colspan="4">暂无已加入的子域</td></tr>

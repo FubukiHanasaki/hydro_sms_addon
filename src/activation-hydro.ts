@@ -1,4 +1,5 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
+import { revokeGrants } from './mcp/lifecycle';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {Context,Handler,PRIV,Types,UserModel,TokenModel,ForbiddenError} from 'hydrooj';
 import type {StudentService} from './service';
@@ -14,7 +15,7 @@ export async function installActivation(ctx:Context,students:StudentService,rati
  const bridge=async(action:string,extra:Record<string,unknown>={})=>{const request:any={action,...extra};await (ctx as any).serial('sms/activation/phone',request);return request;};
  const phone:ActivationPhone={ready:async()=>!!(await bridge('status')).available,send:async(phone,nonce)=>{if(!(await bridge('send',{phone,nonce})).result)throw new SmsError(503,'手机认证接口未就绪');},verify:async(phone,nonce,code)=>!!(await bridge('verify',{phone,nonce,code})).result};
  const activation=new ActivationService(db,students,{
-  create:(mail,username,password)=>UserModel.create(mail,username,password,undefined,'127.0.0.1',PRIV.PRIV_DEFAULT),rename:(uid,name)=>UserModel.setUname(uid,name),password:(uid,password)=>UserModel.setPassword(uid,password),privileges:(uid,priv)=>UserModel.setPriv(uid,priv),revoke:uid=>TokenModel.delByUid(uid),normalizeUsername:value=>{if(!Types.Username[1](value))throw Error('username');return Types.Username[0](value);},profilePrivilege:PRIV.PRIV_USER_PROFILE,defaultPrivileges:PRIV.PRIV_DEFAULT,
+  create:(mail,username,password)=>UserModel.create(mail,username,password,undefined,'127.0.0.1',PRIV.PRIV_DEFAULT),rename:(uid,name)=>UserModel.setUname(uid,name),password:(uid,password)=>UserModel.setPassword(uid,password),privileges:(uid,priv)=>UserModel.setPriv(uid,priv),revoke:uid=>Promise.all([TokenModel.delByUid(uid),revokeGrants(db,uid,'账号激活或接管')]),normalizeUsername:value=>{if(!Types.Username[1](value))throw Error('username');return Types.Username[0](value);},profilePrivilege:PRIV.PRIV_USER_PROFILE,defaultPrivileges:PRIV.PRIV_DEFAULT,
  },phone,rating);
  await activation.init();
  const c:any=ctx;
@@ -96,11 +97,19 @@ export async function installActivation(ctx:Context,students:StudentService,rati
  }
  class SmsActivationAdmin extends Handler {
   noCheckPermView=true;
-  async get(){privatePage(this);await students.requireAdmin(this.user._id);this.response.template='sms_activation_admin.html';this.response.body={page_name:'sms_activation_admin'};}
+  async get(){
+   privatePage(this);
+   try{await students.requireAdmin(this.user._id);}
+   catch(error){
+    if(error instanceof SmsError && error.status===403 && !this.request.json)throw new ForbiddenError();
+    throw error;
+   }
+   this.response.template='sms_activation_admin.html';this.response.body={page_name:'sms_activation_admin'};
+  }
  }
  class SmsActivationAdminApi extends Handler {
   noCheckPermView=true;
-  async get(){const h:any=this;privatePage(h);h.response.type='application/json';try{h.response.body={data:await activation.admin(h.user._id)};}catch(e){if(!(e instanceof SmsError))throw e;h.response.status=e.status;h.response.body={message:e.message};}}
+  async get(){const h:any=this;privatePage(h);h.response.type='application/json';try{h.response.body={data:await activation.admin(h.user._id,h.context.query)};}catch(e){if(!(e instanceof SmsError))throw e;h.response.status=e.status;h.response.body={message:e.message};}}
   async post(){const h:any=this;privatePage(h);h.response.type='application/json';try{
    await students.requireAdmin(h.user._id);if(h.context.get('origin')!==`${h.context.request.protocol}://${h.context.request.host}`||h.context.get('x-sms-request')!=='1'||!h.context.is('application/json'))throw new SmsError(403,'请求来源无效');
    const b=object(h.context.request.body);let data;

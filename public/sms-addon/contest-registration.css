@@ -1,0 +1,46 @@
+/* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
+.section__footer.sms-register-footer {
+  display: flex;
+  justify-content: center;
+  padding-block: 18px;
+}
+.sms-register-footer form { margin: 0; }
+/* Keep Hydro's primary button appearance and enlarge only the click targets. */
+.sms-register-footer .button.sms-register-button,
+.sms-register-cell .button.sms-register-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin: 0;
+  /* Let the browser cap the radius at half the actual button height. */
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sms-register-footer .button.sms-register-button {
+  min-width: 208px;
+  min-height: 48px;
+  font-size: 16px;
+}
+.sms-register-cell .button.sms-register-button {
+  min-width: 96px;
+  min-height: 44px;
+  padding-inline: 16px;
+}
+.button.sms-register-button:focus-visible,
+.sms-register-featured:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -6px;
+}
+/* Keep wrapped search controls clear of the first registration button. */
+@media (max-width: 960px) {
+  .section__tools.sms-contest-filters { position: static; margin: 8px 0 12px; }
+  .sms-contest-filters form { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sms-contest-filters form .inline { flex: 1 1 100px; min-width: 0; margin: 0; }
+  .sms-contest-filters form .textbox { flex-basis: 100%; }
+}
+@media (max-width: 640px) {
+  .section__footer.sms-register-footer { padding-block: 14px; }
+  .sms-register-cell .button.sms-register-button { min-width: 74px; padding-inline: 10px; }
+  .page--contest_main .contest__item .contest__title { overflow-wrap: anywhere; }
+}

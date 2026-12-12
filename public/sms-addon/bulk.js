@@ -15,7 +15,7 @@
   function field(label,type){const l=el('label','sms-field',label),input=el('input','textbox');input.type=type;input.autocomplete='new-password';input.required=true;input.minLength=6;input.maxLength=255;l.append(input);return {l,input};}
   function table(headers,rows){const scroll=el('div','sms-table-scroll'),t=el('table','sms-bulk-table'),h=el('thead'),tr=el('tr'),b=el('tbody');for(const text of headers)tr.append(el('th','',text));h.append(tr);for(const cells of rows){const r=el('tr');for(const value of cells){const td=el('td');if(value instanceof Node)td.append(value);else td.textContent=String(value??'—');r.append(td);}b.append(r);}t.append(h,b);scroll.append(t);return scroll;}
   function render(j){
-    content.replaceChildren();exportActions.replaceChildren();error.textContent='';password=verifyPassword=null;title.textContent=labels[j.kind];
+    content.replaceChildren();exportActions.replaceChildren();error.textContent='';password=verifyPassword=null;title.textContent=labels[j.kind];SmsUI.batchFeedback(error,j);
     const preview=j.status==='preview';content.append(el('p','sms-bulk-summary',`${j.total} 条 · ${states[j.status]}${preview?'':` · 已处理 ${j.done} 条`}${j.skipped?` · 跳过 ${Array.isArray(j.skipped)?j.skipped.length:j.skipped} 条`:''}`));
     if(j.kind==='promotion'&&preview&&j.suspended?.length){const box=el('fieldset','sms-bulk-resume');box.append(el('legend','','本次复学并升年级'));for(const s of j.suspended){const label=el('label'),c=el('input');c.type='checkbox';c.checked=resumeIds.includes(s.id);c.onchange=()=>{resumeIds=c.checked?[...resumeIds,s.id]:resumeIds.filter(id=>id!==s.id);previewJob('promotion').catch(showError);};label.append(c,document.createTextNode(`${s.name} · ${s.grade}`));box.append(label);}content.append(box);}
     let warning;
@@ -23,7 +23,7 @@
     if(j.kind==='password'&&['preview','running'].includes(j.status)){const grid=el('div','sms-form-grid'),a=field('新密码（应用于本批次尚未完成的账号）','password'),b=field('确认新密码','password');password=a.input;verifyPassword=b.input;grid.append(a.l,b.l);content.append(grid,el('p','help-text','重置成功后旧密码与现有登录会话失效。'));}
     if(j.kind==='provision'){
       if(j.joinActivationPool!==undefined){joinActivationPool=j.joinActivationPool;const label=el('label','checkbox sms-activation-option'),check=el('input');check.type='checkbox';check.id='sms-bulk-activation-pool';check.checked=joinActivationPool;check.disabled=!preview;check.onchange=()=>{if(busy){check.checked=joinActivationPool;return;}const previous=joinActivationPool;joinActivationPool=check.checked;check.disabled=true;previewJob('provision').catch(e=>{joinActivationPool=previous;check.checked=previous;check.disabled=false;showError(e);});};label.append(check,document.createTextNode('新建账号加入激活池'));content.append(label);}
-      content.append(el('p','',j.joinActivationPool===undefined?'账号沿用原批次设置。':j.joinActivationPool?'新建账号需激活后登录。':'初始密码与用户名一致。'));
+      content.append(el('p','',j.joinActivationPool===undefined?'账号沿用原批次设置。':j.joinActivationPool?(preview?SmsUI.activationSummary(j.total,j.activationOpen):'新建账号需激活后登录。'):'初始密码与用户名一致。'));
     }
     const rows=j.items.map(i=>j.kind==='promotion'?[i.name,i.grade,i.afterGrade,`${i.status} → ${i.afterStatus}`,i.undone?'已恢复':i.error|| (i.done?'已处理':'—')]:[i.name||'—',i.uid?`UID ${i.uid}`:'未绑定',i.username,i.error||(i.done?'已处理':'—')]);
     content.append(table(j.kind==='promotion'?['学生','原年级','新年级','状态','结果']:['学生','账号 UID','用户名','结果'],rows));

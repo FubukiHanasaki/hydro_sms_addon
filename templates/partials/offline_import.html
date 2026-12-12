@@ -1,0 +1,44 @@
+<div id="offline-app" data-api="{{ offlineApi }}" data-batches="{{ offlineBatchBase }}" data-selected="{{ offlineSelected }}" data-entry-label="{{ offlineEntryLabel }}">
+  <input id="oj-contest" type="hidden" value="{{ offlineSelected }}">
+  <nav class="oj-steps" aria-label="离线代码包导入步骤"><ol><li data-step="upload" aria-current="step"><span>1</span>选择代码包</li><li data-step="review"><span>2</span>核对匹配</li><li data-step="result"><span>3</span>导入与评测</li></ol><button id="oj-refresh" class="link" type="button">刷新</button></nav>
+  <div id="oj-busy" role="status" hidden></div>
+  <div id="oj-notice" role="alert" hidden></div>
+  <section id="oj-upload-step" class="oj-step-panel" aria-label="选择代码包">
+    <form id="oj-upload">
+      <div class="oj-file-box">
+        <input id="oj-file" type="file" accept=".zip,application/zip" required aria-label="选择 ZIP 代码包" aria-describedby="oj-file-meta">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        <span id="oj-file-name">点击选择或拖入代码包</span>
+        <span id="oj-file-meta" class="help-text">ZIP 格式，最大 10 MB</span>
+      </div>
+      <div class="oj-upload-fields"><label>提交语言<select id="oj-language" class="select" required><option value="auto">自动识别每份代码</option></select></label></div>
+      <div class="oj-upload-actions"><button id="oj-preview" class="primary rounded button" type="submit">上传并预览</button></div>
+    </form>
+    <p id="oj-import-block" role="status" hidden></p>
+    <details class="oj-reference"><summary>比赛题目与打包示例</summary><div id="oj-problems"></div><pre id="oj-example"></pre></details>
+  </section>
+  <section id="oj-preview-section" class="oj-step-panel" hidden aria-label="代码包预览">
+    <div class="oj-review-heading"><h3 id="oj-batch-title">核对匹配</h3><div>{% if handler.user.hasPerm(perm.PERM_VIEW_CONTEST_SCOREBOARD) and model.contest.canShowScoreboard.call(handler, tdoc) %}<a id="oj-scoreboard" href="{{ url('contest_scoreboard', tid=offlineSelected) }}" class="link" hidden>查看成绩表</a>{% endif %}<span id="oj-state" class="oj-badge"></span><button id="oj-back" class="link" type="button">重新选包</button></div></div>
+    <div id="oj-batch-meta" hidden></div>
+    <div id="oj-progress" hidden><progress id="oj-progress-bar" aria-label="已完成的正式成绩"></progress><span id="oj-progress-text" role="status"></span></div>
+    <div id="oj-summary" class="oj-summary"></div>
+    <p id="oj-guidance" role="status" hidden></p>
+    <p id="oj-overwrite-warning" role="alert" hidden></p><p id="oj-job-error" class="oj-error" role="alert" hidden></p>
+    <details id="oj-mapping-details" class="oj-reference"><summary>选手与题目匹配<span id="oj-match-status"></span></summary><div id="oj-mapping"></div></details>
+    <div class="oj-row-tools">
+      <div id="oj-view" hidden role="group" aria-label="评测结果视图"><button type="button" data-view="matrix">按学生</button><button type="button" data-view="detail">提交明细</button></div>
+      <input id="oj-row-search" class="textbox" type="search" placeholder="搜索选手、UID、题目或文件" aria-label="搜索选手、UID、题目或文件">
+      <select class="select" id="oj-problem-filter" aria-label="筛选题目" hidden></select>
+      <select class="select" id="oj-filter" aria-label="筛选明细"></select>
+      <span id="oj-row-count"></span>
+    </div>
+    <div class="oj-table-wrap"><table class="oj-preview-table"><thead><tr id="oj-matrix-head" hidden></tr><tr id="oj-detail-head"><th>选手</th><th>题目 / 文件</th><th>语言</th><th>检查 / 评测</th><th id="oj-score-heading">分数</th></tr></thead><tbody id="oj-rows"></tbody></table></div><div id="oj-mobile-rows" class="oj-mobile-list"></div>
+    <p id="oj-legend" hidden></p>
+    <div class="oj-review-actions" id="oj-actions">
+      <div id="oj-dirty" role="status" hidden>匹配或文件选择已修改，请先应用并核对结果。</div>
+      <label id="oj-consent-wrap"><input id="oj-consent" type="checkbox"> <span id="oj-consent-text">已核对选手、题目和代码，确认作为正式提交导入</span></label>
+      <div class="oj-action-buttons"><button id="oj-apply" class="rounded primary button" type="button" hidden>应用修改</button><button id="oj-cancel" class="link" type="button">取消预览</button><button id="oj-resume" class="rounded button" type="button" hidden>继续原批次</button><button id="oj-confirm" class="primary rounded button" type="button" disabled>导入并开始评测</button></div>
+    </div>
+  </section>
+  <details id="oj-history-details" class="oj-reference oj-history"><summary>导入记录<span id="oj-history-count"></span></summary><div id="oj-history">加载中…</div></details>
+</div>

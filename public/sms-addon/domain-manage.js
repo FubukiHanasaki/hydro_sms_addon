@@ -33,7 +33,7 @@
     $('sms-domain-status').textContent = value.syncState === 'ready' ? '' : '上次保存未完成，请核对资料后重试。';
   }
   async function reload() {
-    if (busy || revoked || dirty() && !confirm('有未保存的修改，确认重新载入？')) return;
+    if (busy || revoked || dirty() && !await SmsConfirm('有未保存的修改，确认重新载入？')) return;
     busy = true; $('sms-domain-reload').disabled = true;
     try { render(await api(`${app.dataset.classes}/${encodeURIComponent(app.dataset.manageDomain)}`)); notice(''); }
     catch (error) { notice(error.message); } finally { busy = false; $('sms-domain-reload').disabled = false; }
@@ -95,7 +95,7 @@
     const section = document.createElement('section'); section.className = 'section section__body'; section.setAttribute('role', 'alert');
     const text = document.createElement('p'); text.textContent = '访问权限已变化，请刷新页面。';
     const button = document.createElement('button'); button.type = 'button'; button.className = 'rounded button'; button.textContent = '刷新页面';
-    button.addEventListener('click', () => { if (!dirty() || confirm('刷新会放弃未保存的修改，确认继续？')) { navigating = true; location.reload(); } });
+    button.addEventListener('click', async () => { if (!dirty() || await SmsConfirm('刷新会放弃未保存的修改，确认继续？')) { navigating = true; location.reload(); } });
     section.append(text, button); app.before(section);
   }
   globalThis.SmsRefreshIdentity = refreshIdentity;

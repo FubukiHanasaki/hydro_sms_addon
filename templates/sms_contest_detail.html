@@ -1,10 +1,17 @@
 {% extends "contest_detail.html" %}
 {% block content %}
-<link rel="stylesheet" href="/sms-addon/panel.css?v=domain-workspace-20261129">
+{% if smsExam %}
+<link rel="stylesheet" href="/sms-addon/panel.css?v=ui-20261212-r1">
 <link rel="stylesheet" href="/sms-addon/contest-visibility.css?v=20261122">
 <link rel="stylesheet" href="/sms-addon/standings-image.css?v=median-bold-20261129">
+{% endif %}
+{% if not smsExam.hidden and not tsdoc.attend and not model.contest.isDone(tdoc) %}
+<link rel="stylesheet" href="/sms-addon/contest-registration.css?v=center-20261212">
+<script src="/sms-addon/contest-registration.js?v=center-20261212" defer></script>
+{% endif %}
 {{ super() }}
-<div class="section__body sms-exam-native" id="sms-exam-native" data-api="{{ smsExamsApi }}" data-domain="{{ smsExam.domainId }}" data-contest="{{ smsExam.contestId }}" role="group" aria-label="模拟赛信息" hidden>
+{% if smsExam %}
+<div class="section__body sms-exam-native" id="sms-exam-native" data-api="{{ smsExamsApi }}" data-domain="{{ smsExam.domainId }}" data-contest="{{ smsExam.contestId }}"{% if smsExam.defaultQualified %} data-default-qualified="true"{% endif %} role="group" aria-label="模拟赛信息" hidden>
   <div class="sms-exam-native-bar">
     <div class="sms-exam-facts">{% if smsExam.hidden %}<strong class="sms-hidden-badge" title="{{ smsExam.visibilityLabel }}">隐藏的比赛</strong>{% endif %}<span>难度 <strong>{{ smsExam.difficulty }}</strong></span><span class="sms-exam-rated-badge {{ 'is-rated' if smsExam.rated else 'is-unrated' }}">{{ 'Rated' if smsExam.rated else 'Unrated' }}</span><span>满分 {{ smsExam.fullScore }}</span><span>{% if smsExam.reviewPending %}待核验{% elif smsExam.settled %}已结算{% else %}未结算{% endif %}</span>{% if smsExam.scope %}<span>范围 {{ smsExam.scope }}</span>{% endif %}{% if smsExam.source %}<span>来源 {{ smsExam.source }}</span>{% endif %}</div>
     {% if smsExam.canEdit or smsExam.canUpload or smsExam.canExport or (smsExam.canReview and Date.now() >= smsExam.endAt.getTime()) %}<div class="sms-exam-native-actions">{% if smsExam.canExport and Date.now() >= smsExam.endAt.getTime() %}<button class="tool-button" type="button" data-exam-image>生成榜单图片</button>{% endif %}{% if smsExam.canEdit %}<a class="tool-button" href="{{ smsExam.editUrl }}">编辑比赛</a>{% endif %}{% if smsExam.canUpload %}<button class="tool-button" type="button" data-offline-open>{{ offlineEntryLabel or "提交离线代码包" }}</button>{% endif %}{% if smsExam.canReview and Date.now() >= smsExam.endAt.getTime() %}<button class="tool-button" type="button" data-exam-review>核验 Rating</button>{% endif %}</div>{% endif %}
@@ -13,5 +20,7 @@
   <div id="sms-exam-native-error" role="alert"></div>
 </div>
 <script src="/sms-addon/standings-image.js?v=median-bold-20261129" defer></script>
-<script src="/sms-addon/exams.js?v=standings-20261129" defer></script>
+<script src="/sms-addon/exams.js?v=workflow-20261212" defer></script>
+{% endif %}
+{% if smsOfflineDialog %}{% include "partials/offline_dialog.html" %}{% endif %}
 {% endblock %}

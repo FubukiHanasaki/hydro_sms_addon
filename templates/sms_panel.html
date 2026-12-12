@@ -1,17 +1,34 @@
 {% extends "layout/basic.html" %}
 {% block content %}
+<link rel="stylesheet" href="/sms-addon/controls.css?v=ui-20261212-r1">
+<script defer src="/sms-addon/confirm.js?v=ui-20261212-r1"></script>
+<link rel="stylesheet" href="/sms-addon/actions.css?v=actions-20261212">
+<script defer src="/sms-addon/actions.js?v=actions-20261212"></script>
 <link rel="stylesheet" href="/sms-addon/contest-visibility.css?v=20261122">
-<link rel="stylesheet" href="/sms-addon/panel.css?activation-choice=20261210&build=username-prefix-20261210-domain-sidebar-v2-20261129">
+<link rel="stylesheet" href="/sms-addon/panel.css?v=pins-20261212">
 <div id="sms-app" class="sms-shell row" data-scope-domain="{{ smsWorkspace.id }}" data-scope-tabs="{% for item in smsWorkspace.tabs %}{{ item.tab }} {% endfor %}" data-exams="{{ smsExams }}" data-home-domains="{{ url('home_domain') }}" data-api="{{ smsApi }}" data-me="{{ smsMe }}" data-permissions="{{ smsPermissions }}" data-audit="{{ smsAudit }}" data-users="{{ smsUsers }}" data-filters="{{ smsFilters }}" data-domains="{{ smsDomains }}" data-classes="{{ smsClasses }}" data-accounts="{{ smsAccounts }}" data-rating="{{ smsRating }}" data-rating-history="{{ smsRatingHistory }}" data-rating-import="{{ smsRatingImport }}" data-rating-contests="{{ smsRatingContests }}">
   <div class="medium-9 columns sms-main">
+    {% if not smsWorkspace %}
+    <nav class="sms-mobile-switch section visible" aria-label="学生管理" hidden>
+      <label for="sms-module"><span class="icon icon-menu" aria-hidden="true"></span> 学生管理</label>
+      <select class="select" id="sms-module" aria-label="切换管理模块"></select>
+      {% if smsAgent %}<a class="link" href="/sms/agent">Agent 授权</a>{% endif %}
+    </nav>
+    {% endif %}
     <div class="typo"><blockquote id="sms-notice" class="sms-notice" role="status" aria-live="polite" hidden></blockquote></div>
-    <section id="sms-students-section" class="section visible">
+    <section id="sms-students-section" class="section visible" hidden>
       <div class="section__header">
-        <h1 class="section__title">学生档案</h1>
-        <div class="section__tools"><span data-sms-export="students">导出资料</span><button type="button" class="rounded button" id="sms-import-students" hidden>批量导入</button><button type="button" class="rounded button sms-bulk-admin" data-bulk="promotion" hidden>批量升年级</button><button type="button" class="link sms-bulk-admin" data-bulk="history" hidden>批量记录</button><button type="button" id="sms-create" class="primary rounded button" hidden><span class="icon icon-add"></span> 新建学生</button></div>
+        <h1 class="section__title">学生档案 <span id="sms-summary" class="sms-result-count">加载中…</span></h1>
+        <div class="section__tools"><button type="button" id="sms-create" class="primary rounded button" hidden><span class="icon icon-add" aria-hidden="true"></span> 新建学生</button></div>
       </div>
       <div class="section__body">
-        <p id="sms-summary" class="help-text">加载中…</p>
+        <div class="sms-batch-strip" role="group" aria-label="学生批量操作">
+          <span class="sms-batch-label">批量操作</span>
+          <button type="button" class="link" id="sms-import-students" hidden>导入</button>
+          <span data-sms-export="students">导出</span>
+          <button type="button" class="link sms-bulk-admin" data-bulk="promotion" hidden>升年级</button>
+          <button type="button" class="link sms-bulk-admin" data-bulk="history" hidden>操作记录</button>
+        </div>
         <form id="sms-search-form" class="sms-toolbar">
           <input id="sms-search" class="textbox" type="search" placeholder="搜索姓名" maxlength="80" aria-label="搜索姓名">
           <select id="sms-status" class="select" aria-label="筛选学生状态"><option value="">全部状态</option><option>在校</option><option>休学</option><option>离校</option></select>
@@ -27,14 +44,15 @@
       </div><div id="sms-empty" class="sms-empty" hidden><p>暂无学生档案</p></div></div>
       <div class="section__body sms-pagination"><span id="sms-page-label" class="help-text"></span><div><button type="button" id="sms-prev" class="rounded button">上一页</button><button type="button" id="sms-next" class="rounded button">下一页</button></div></div>
     </section>
-    <section id="sms-teachers-section" class="section visible" hidden><div class="section__header"><h1 class="section__title">教师档案</h1></div><div class="section__body"><form id="sms-teacher-search" class="sms-org-toolbar"><input id="sms-teacher-query" class="textbox" type="search" placeholder="姓名、用户名、工号或 UID" aria-label="搜索教师"><select id="sms-teacher-status" class="select" aria-label="教师状态"><option value="">全部状态</option><option>在职</option><option>离职</option><option>待建档</option></select><button type="submit" class="rounded button">查询</button><button id="sms-teacher-create" type="button" class="primary rounded button" hidden>＋ 新建教师档案</button></form><p id="sms-teacher-summary" class="help-text"></p></div><div class="section__body no-padding sms-table-scroll"><table class="sms-ranking-table sms-teacher-table"><thead><tr><th>教师 / 账号</th><th>工号 / 校区</th><th>任教班级</th><th>状态</th><th>操作</th></tr></thead><tbody id="sms-teacher-rows"></tbody></table></div><div class="section__body sms-pagination"><span id="sms-teacher-page"></span><div><button id="sms-teacher-prev" type="button" class="rounded button">上一页</button><button id="sms-teacher-next" type="button" class="rounded button">下一页</button></div></div></section>
+    <section id="sms-teachers-section" class="section visible" hidden><div class="section__header"><h1 class="section__title">教师档案</h1><div class="section__tools"><button id="sms-teacher-create" type="button" class="primary rounded button" hidden><span class="icon icon-add" aria-hidden="true"></span> 新建教师</button></div></div><div class="section__body"><form id="sms-teacher-search" class="sms-org-toolbar"><input id="sms-teacher-query" class="textbox" type="search" placeholder="姓名、用户名、工号或 UID" aria-label="搜索教师"><select id="sms-teacher-status" class="select" aria-label="教师状态"><option value="">全部状态</option><option>在职</option><option>离职</option><option>待建档</option></select><button type="submit" class="rounded button">查询</button></form><p id="sms-teacher-summary" class="help-text"></p></div><div class="section__body no-padding sms-table-scroll"><table class="sms-ranking-table sms-teacher-table"><thead><tr><th>教师 / 账号</th><th>工号 / 校区</th><th>任教班级</th><th>状态</th><th>操作</th></tr></thead><tbody id="sms-teacher-rows"></tbody></table></div><div class="section__body sms-pagination"><span id="sms-teacher-page"></span><div><button id="sms-teacher-prev" type="button" class="rounded button">上一页</button><button id="sms-teacher-next" type="button" class="rounded button">下一页</button></div></div></section>
     <section id="sms-academic-section" class="section visible" hidden><div class="section__header"><h1 class="section__title">教务管理</h1></div><div id="sms-academic-workspace" class="section__body sms-teaching-workspace"></div></section>
     <section id="sms-courses-section" class="section visible" hidden><div class="section__header"><h1 class="section__title">课程管理</h1></div><div id="sms-courses-workspace" class="section__body sms-teaching-workspace"></div></section>
-    <section id="sms-schedules-section" class="section visible" hidden><div class="section__header"><h1 class="section__title">排课管理</h1></div><div id="sms-schedules-workspace" class="section__body sms-teaching-workspace"></div></section>
+    <section id="sms-schedules-section" class="section visible" hidden><div class="section__header"><h1 class="section__title">排课管理</h1><div id="sms-schedule-tools" class="section__tools"></div></div><div id="sms-schedules-workspace" class="section__body sms-teaching-workspace"></div></section>
     <section id="sms-organization-section" class="section visible" hidden>
-      <div class="section__header"><h1 class="section__title">班级与子域</h1><div class="sms-organization-tabs" role="tablist" aria-label="班级与子域视图"><button type="button" id="sms-org-tab-classes" role="tab" aria-selected="true" aria-controls="sms-org-class-panel">班级列表</button><button type="button" id="sms-org-tab-domains" role="tab" aria-selected="false" aria-controls="sms-org-domain-panel">我的子域</button></div><div class="section__tools" id="sms-org-class-tools"><span data-sms-export="classes">导出列表</span><button type="button" id="sms-create-class" class="primary rounded button" hidden>＋ 新建班级与子域</button></div></div>
+      <div class="section__header"><h1 class="section__title">班级与子域</h1><div class="sms-organization-tabs" role="tablist" aria-label="班级与子域视图"><button type="button" id="sms-org-tab-classes" role="tab" aria-selected="true" aria-controls="sms-org-class-panel">班级列表</button><button type="button" id="sms-org-tab-domains" role="tab" aria-selected="false" aria-controls="sms-org-domain-panel">我的子域</button></div><div class="section__tools" id="sms-org-class-tools"><span data-sms-export="classes">导出列表</span><button type="button" id="sms-create-class" class="primary rounded button" hidden><span class="icon icon-add" aria-hidden="true"></span> 新建班级</button></div></div>
+      <template id="sms-pin-icon"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l-2 3v5l4 3v2H5v-2l4-3V6z"/><path d="M12 16v6"/></svg></template>
       <div id="sms-org-class-panel" role="tabpanel" aria-labelledby="sms-org-tab-classes"><div class="section__body"><form id="sms-class-search-form" class="sms-org-toolbar"><input id="sms-class-query" type="search" class="textbox" placeholder="搜索名称或子域 ID" aria-label="搜索班级与子域"><select id="sms-class-status" class="select" aria-label="筛选班级状态"><option value="">全部状态</option><option value="active">开班中</option><option value="archived">已归档</option></select><button type="submit" class="rounded button">查询</button></form><p id="sms-class-summary" class="help-text"></p></div>
-      <div class="section__body no-padding"><div class="section__table-container sms-table-scroll"><table class="data-table sms-table"><thead><tr><th>班级与子域</th><th>班型 / 学年</th><th>成员</th><th>状态</th><th>操作</th></tr></thead><tbody id="sms-class-rows"></tbody></table></div></div>
+      <div class="section__body no-padding"><div class="section__table-container sms-table-scroll"><table class="data-table sms-table"><colgroup><col><col><col style="width:72px"><col style="width:86px"><col style="width:286px"></colgroup><thead><tr><th>班级与子域</th><th>班型 / 学年</th><th>成员</th><th>状态</th><th>操作</th></tr></thead><tbody id="sms-class-rows"></tbody></table></div></div>
       <div class="section__body sms-pagination"><span id="sms-class-page" class="help-text"></span><div><button type="button" id="sms-class-prev" class="rounded button">上一页</button><button type="button" id="sms-class-next" class="rounded button">下一页</button></div></div>
       </div>
       <div id="sms-org-domain-panel" role="tabpanel" aria-labelledby="sms-org-tab-domains" class="section__body no-padding" hidden></div>
@@ -46,9 +64,15 @@
       <div class="section__body sms-pagination"><span id="sms-exam-page"></span><div><button class="rounded button" type="button" id="sms-exam-prev">上一页</button><button class="rounded button" type="button" id="sms-exam-next">下一页</button></div></div>
     </section>
     <section id="sms-accounts-section" class="section visible" hidden>
-      <div class="section__header"><h1 class="section__title">账户管理</h1><div class="section__tools"><a id="sms-account-activation" href="/sms/activation" hidden>账号激活管理</a><span data-sms-export="accounts">导出账户</span><button type="button" class="rounded button sms-bulk-admin" data-bulk="provision" hidden>批量补建账号</button><button type="button" class="link sms-bulk-admin" data-bulk="history" hidden>批量记录</button><button type="button" id="sms-account-create" class="primary rounded button">＋ 创建账号</button></div></div>
-      <div class="section__body"><form id="sms-account-search-form" class="sms-org-toolbar"><input id="sms-account-query" type="search" class="textbox" placeholder="用户名、学生姓名或 UID" aria-label="搜索账号"><select id="sms-account-enabled" class="select" aria-label="账号启用状态"><option value="">全部状态</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select><button type="submit" class="rounded button">查询</button></form><div class="sms-bulk-selection"><p id="sms-account-summary" class="help-text"></p><button type="button" id="sms-account-bulk-password" class="rounded button" disabled>批量重置密码（0）</button><button type="button" class="link" id="sms-account-clear-selection" hidden>清空选择</button></div></div>
-      <div class="section__body no-padding"><div class="section__table-container sms-table-scroll"><table class="data-table sms-table"><thead><tr><th><input type="checkbox" id="sms-account-select-page" aria-label="选择本页可操作账号"></th><th>账号</th><th>关联学生</th><th>状态</th><th>操作</th></tr></thead><tbody id="sms-account-rows"></tbody></table></div></div>
+      <div class="section__header"><h1 class="section__title">账户管理</h1><div class="section__tools"><a id="sms-account-activation" href="/sms/activation" hidden>激活管理</a><button type="button" id="sms-account-create" class="primary rounded button"><span class="icon icon-add" aria-hidden="true"></span> 新建账号</button></div></div>
+      <div class="section__body"><div class="sms-batch-strip" role="group" aria-label="账号批量操作">
+          <span class="sms-batch-label">批量操作</span>
+          <button type="button" class="link sms-bulk-admin" data-bulk="provision" hidden>补建账号</button>
+          <span data-sms-export="accounts">导出</span>
+          <button type="button" class="link sms-bulk-admin" data-bulk="history" hidden>操作记录</button>
+        </div>
+        <form id="sms-account-search-form" class="sms-org-toolbar"><input id="sms-account-query" type="search" class="textbox" placeholder="用户名、学生姓名或 UID" aria-label="搜索账号"><select id="sms-account-enabled" class="select" aria-label="账号启用状态"><option value="">全部状态</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select><button type="submit" class="rounded button">查询</button></form><div class="sms-bulk-selection"><p id="sms-account-summary" class="help-text"></p><button type="button" id="sms-account-bulk-password" class="rounded button" hidden disabled>批量重置密码（0）</button><button type="button" class="link" id="sms-account-clear-selection" hidden>清空选择</button></div></div>
+      <div class="section__body no-padding"><div class="section__table-container sms-table-scroll"><table class="data-table sms-table"><thead><tr><th><label class="sms-select-page"><input type="checkbox" id="sms-account-select-page" aria-label="选择本页可操作账号"><span> 全选本页</span></label></th><th>账号</th><th>关联学生</th><th>状态</th><th>操作</th></tr></thead><tbody id="sms-account-rows"></tbody></table></div></div>
       <div class="section__body sms-pagination"><span id="sms-account-page" class="help-text"></span><div><button type="button" id="sms-account-prev" class="rounded button">上一页</button><button type="button" id="sms-account-next" class="rounded button">下一页</button></div></div>
     </section>
     <section id="sms-rating-section" class="section visible" hidden>
@@ -89,9 +113,10 @@
       <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="courses"><span class="icon icon-book"></span> 课程管理</button></li>
       <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="schedules"><span class="icon icon-schedule"></span> 排课管理</button></li>
       <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="organization"><span class="icon icon-web" aria-hidden="true"></span> 班级与子域</button></li>
-      <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="exams"><span class="icon icon-award" aria-hidden="true"></span> 模拟赛管理</button></li>
+      <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="exams" hidden><span class="icon icon-award" aria-hidden="true"></span> 模拟赛管理</button></li>
       <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="accounts" id="sms-accounts-nav" hidden><span class="icon icon-account--circle" aria-hidden="true"></span> 账户管理</button></li>
       <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="permissions" id="sms-permissions-nav" hidden><span class="icon icon-wrench"></span> 访问授权</button></li>
+      {% if smsAgent and not smsWorkspace %}<li class="menu__item"><a class="menu__link" href="/sms/agent"><span class="icon icon-key"></span> Agent 授权</a></li>{% endif %}
       <li class="menu__item"><button type="button" class="menu__link sms-nav" data-tab="audit" id="sms-audit-nav" hidden><span class="icon icon-schedule"></span> 操作记录</button></li>
     </ol></section>
     <section class="section side visible"><div class="section__header"><h2 class="section__title">当前身份</h2></div><div class="section__body typo"><p id="sms-identity">加载中…</p><button type="button" class="link" id="sms-my-permissions">我的权限</button></div></section>
@@ -112,26 +137,26 @@
     <form id="sms-account-form"><header class="section__header sms-dialog-header"><h1 id="sms-account-title" class="section__title"></h1><button type="button" class="link sms-close" id="sms-account-close" aria-label="关闭"><span class="icon icon-close"></span></button></header><div class="section__body sms-dialog-body"><p id="sms-account-error" class="help-text" role="alert"></p><div id="sms-account-fields"></div></div><footer class="section__footer sms-dialog-footer"><span></span><div><button type="button" class="rounded button" id="sms-account-cancel">关闭</button><button type="submit" class="primary rounded button" id="sms-account-save">确认保存</button></div></footer></form>
   </dialog>
 </div>
-<script src="/sms-addon/ui-state.js?workspace=20261129&build=fixed-domain-20261129" defer></script>
+<script src="/sms-addon/ui-state.js?v=ui-20261212-r1" defer></script>
 <script src="/sms-addon/exports.js?v=20261022-quiet-exports" defer></script>
-<script src="/sms-addon/panel.js?workspace=20261129&build=activation-20261210" defer></script>
+<script src="/sms-addon/panel.js?v=ui-20261212-r1" defer></script>
 <link rel="stylesheet" href="/sms-addon/exam-delete.css?v=20261206">
 <script src="/sms-addon/exam-delete.js?v=20261206" defer></script>
-<script src="/sms-addon/exams.js?v=delete-20261206" defer></script>
-<script src="/sms-addon/organization.js?build=domain-sidebar-v2-20261129" defer></script>
-<script src="/sms-addon/accounts.js?build=activation-20261210" defer></script>
+<script src="/sms-addon/exams.js?v=workflow-20261212" defer></script>
+<script src="/sms-addon/organization.js?v=pins-20261212" defer></script>
+<script src="/sms-addon/accounts.js?v=actions-20261212" defer></script>
 <link rel="stylesheet" href="/sms-addon/rating.css?build=nav-width-stable-20261021">
-<script src="/sms-addon/rating.js?build=design-fixes-20261108" defer></script>
+<script src="/sms-addon/rating.js?v=ui-20261212-r1" defer></script>
 <link rel="stylesheet" href="/sms-addon/teaching.css?build=attendance-20261129-r2">
 <script src="/sms-addon/schedule-layout.js?build=timeline-teachers-20261021" defer></script>
-<script src="/sms-addon/course-roster.js?build=attendance-20261129-r2" defer></script>
-<script src="/sms-addon/attendance-import.js?build=attendance-20261129-r2" defer></script>
-<script src="/sms-addon/teaching.js?build=attendance-20261129-r2" defer></script>
-<script src="/sms-addon/teachers.js?build=design-fixes-20261108" defer></script>
-<script src="/sms-addon/bulk.js?v=activation-choice-20261210" defer></script>
-<script src="/sms-addon/student-import.js?build=activation-choice-20261210" defer></script>
-<script src="/sms-addon/schedule-batch.js?build=headers-20261023" defer></script>
+<script src="/sms-addon/course-roster.js?v=ui-20261212-r1" defer></script>
+<script src="/sms-addon/attendance-import.js?v=ui-20261212-r1" defer></script>
+<script src="/sms-addon/teaching.js?v=actions-20261212" defer></script>
+<script src="/sms-addon/teachers.js?v=ui-20261212-r1" defer></script>
+<script src="/sms-addon/bulk.js?v=ui-20261212-r1" defer></script>
+<script src="/sms-addon/student-import.js?v=ui-20261212-r1" defer></script>
+<script src="/sms-addon/schedule-batch.js?v=ui-20261212-r1" defer></script>
 <link rel="stylesheet" href="/sms-addon/academic.css?v=20261022-permission-layout">
 <script src="/sms-addon/academic.js?build=attendance-20261129-r2" defer></script>
-<script src="/sms-addon/authorization.js?v=permission-coordination-20261108" defer></script>
+<script src="/sms-addon/authorization.js?v=ui-20261212-r1" defer></script>
 {% endblock %}

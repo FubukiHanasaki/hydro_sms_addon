@@ -1,6 +1,8 @@
 {% extends "layout/basic.html" %}
 {% block content %}
-<link rel="stylesheet" href="/sms-addon/panel.css?build=domain-sidebar-v2-20261129">
+<link rel="stylesheet" href="/sms-addon/controls.css?v=ui-20261212-r1">
+<script defer src="/sms-addon/confirm.js?v=ui-20261212-r1"></script>
+<link rel="stylesheet" href="/sms-addon/panel.css?v=actions-20261212">
 <link rel="stylesheet" href="/sms-addon/domain-manage.css?build=domain-sidebar-v2-20261129">
 <div id="sms-app" class="row sms-shell sms-domain-manage" data-manage-domain="{{ smsManageDomain }}" data-me="{{ smsMe }}" data-api="{{ smsApi }}" data-classes="{{ smsClasses }}" data-domains="{{ smsDomains }}" data-users="{{ smsUsers }}">
   <main class="medium-9 columns sms-main">
@@ -49,7 +51,7 @@
   </aside>
 </div>
 <script src="/sms-addon/exports.js?v=20261022-quiet-exports" defer></script>
-<script src="/sms-addon/organization.js?build=domain-sidebar-v2-20261129" defer></script>
+<script src="/sms-addon/organization.js?v=actions-20261212" defer></script>
 <script src="/sms-addon/bulletin-editor.js?build=polish-20261117" defer></script>
-<script src="/sms-addon/domain-manage.js?build=domain-sidebar-v2-20261129" defer></script>
+<script src="/sms-addon/domain-manage.js?v=ui-20261212-r1" defer></script>
 {% endblock %}

@@ -1,3 +1,6 @@
+import { revokeGrants } from './src/mcp/lifecycle';
+import { Access as McpAccess } from './src/mcp/access';
+import { installMcp } from './src/mcp/server';
 import { installVectorAccess } from './src/vector-access';
 import { NameService, installNames } from './src/names';
 import { installActivation } from './src/activation-hydro';
@@ -6,6 +9,7 @@ import { ExamService } from './src/exams';
 import { examHost, installExams } from './src/exam-hydro';
 import { installProblemPermissions } from './src/problem-hydro';
 import { installNativeBoundary } from './src/native-boundary';
+import { installErrorPages } from './src/error-pages';
 import { MemberImportService } from './src/member-import';
 import { AcademicService } from './src/academic';
 import { ScheduleBatchService } from './src/schedule-batch';
@@ -30,6 +34,7 @@ import { SmsError } from './src/types';
 export const name = 'hydro-sms-addon';
 
 export async function apply(ctx: Context) {
+  installErrorPages(ctx);
   const studentAccount=async(mail:string,username:string,password:string,joinActivationPool?:boolean)=>{
     const pending=joinActivationPool??!!(await ctx.db.db.collection('sms_activation_control').findOne({_id:'global' as any}))?.enabled;
     const uid=await UserModel.create(mail,username,pending?randomBytes(32).toString('base64url'):password,undefined,'127.0.0.1',pending?PRIV.PRIV_DEFAULT&~PRIV.PRIV_USER_PROFILE:PRIV.PRIV_DEFAULT);
@@ -54,7 +59,7 @@ export async function apply(ctx: Context) {
   const accounts = new AccountManagement(ctx.db.db, service, {
     create: (mail, username, password) => UserModel.create(mail, username, password, undefined, '127.0.0.1', PRIV.PRIV_DEFAULT),
     rename: (uid, username) => UserModel.setUname(uid, username), password: (uid, password) => UserModel.setPassword(uid, password),
-    privileges: (uid, priv) => UserModel.setPriv(uid, priv), revoke: (uid) => TokenModel.delByUid(uid),
+    privileges: (uid, priv) => UserModel.setPriv(uid, priv), revoke: (uid) => Promise.all([TokenModel.delByUid(uid),revokeGrants(ctx.db.db,uid,'账号安全设置变更')]),
     normalizeUsername: (value) => { if (!Types.Username[1](value)) throw new SmsError(400, '用户名无效'); return Types.Username[0](value); },
     profilePrivilege: PRIV.PRIV_USER_PROFILE, defaultPrivileges: PRIV.PRIV_DEFAULT,
   });
@@ -65,10 +70,16 @@ export async function apply(ctx: Context) {
   disableNativeDomainManagement(ctx, organization);
   const rating = new RatingService(ctx.db.db, service, hydroContestGateway(ctx), () => UserModel._deleteUserCache(true, true));
   await rating.init();
-  await installActivation(ctx,service,rating);
+  const activation = await installActivation(ctx,service,rating);
+  async function withActivationState<T extends { generatedAccount?: { activationPending?: boolean }; joinActivationPool?: boolean }>(result: T) {
+    if (!result.generatedAccount?.activationPending && !result.joinActivationPool) return result;
+    // A transient SMS outage must not turn a successful write into an error.
+    const activationOpen = await activation.enabled().then(enabled => enabled && activation.phone.ready()).catch(() => null);
+    return { ...result, activationOpen };
+  }
   const exams = new ExamService(ctx.db.db, service, organization, rating, examHost());
   await exams.init();
-  installExams(ctx, exams);
+  await installExams(ctx, exams);
   installVectorAccess(ctx, ctx.db.db, service, exams);
   let recoveringDeletions=false;
   const recoverDeletions=async()=>{if(recoveringDeletions)return;recoveringDeletions=true;try{await exams.deletion.recover();}finally{recoveringDeletions=false;}};
@@ -84,6 +95,8 @@ export async function apply(ctx: Context) {
   const academic = new AcademicService(ctx.db.db,service,organization,teaching);
   const scheduleBatches = new ScheduleBatchService(ctx.db.db, service, organization, teaching);
   await scheduleBatches.init();
+  const mcpAccess = new McpAccess(ctx.db.db,service,organization,activation);
+  await installMcp(ctx,mcpAccess,{teachers,teaching,academic,exams,studentImport,rating});
   const exports = new ExportService(ctx.db.db, service, organization, teaching, rating, accounts, bulk, studentImport, scheduleBatches, academic, exams);
   UserModel._deleteUserCache(true, true);
 
@@ -108,7 +121,7 @@ export async function apply(ctx: Context) {
       this.checkPriv(PRIV.PRIV_USER_PROFILE);
       privateResponse(this);
       this.response.template = 'sms_panel.html';
-      this.response.body = { smsApi: this.url('sms_api_students'), smsExams: this.url('sms_api_exams'), smsMe: this.url('sms_api_me'), smsPermissions: this.url('sms_api_permissions'), smsAudit: this.url('sms_api_audit'), smsUsers: this.url('sms_api_users'), smsFilters: this.url('sms_api_student_filters'), smsDomains: this.url('sms_api_domains'), smsClasses: this.url('sms_api_classes'), smsAccounts: this.url('sms_api_accounts'), smsRating: this.url('sms_api_rating_board'), smsRatingHistory: this.url('sms_api_rating_history', { uid: 0 }).replace(/\/0$/, ''), smsRatingImport: this.url('sms_api_rating_import'), smsRatingContests: this.url('sms_api_rating_contests') };
+      this.response.body = { smsAgent: await mcpAccess.eligible(this.user._id), smsApi: this.url('sms_api_students'), smsExams: this.url('sms_api_exams'), smsMe: this.url('sms_api_me'), smsPermissions: this.url('sms_api_permissions'), smsAudit: this.url('sms_api_audit'), smsUsers: this.url('sms_api_users'), smsFilters: this.url('sms_api_student_filters'), smsDomains: this.url('sms_api_domains'), smsClasses: this.url('sms_api_classes'), smsAccounts: this.url('sms_api_accounts'), smsRating: this.url('sms_api_rating_board'), smsRatingHistory: this.url('sms_api_rating_history', { uid: 0 }).replace(/\/0$/, ''), smsRatingImport: this.url('sms_api_rating_import'), smsRatingContests: this.url('sms_api_rating_contests') };
       if(this.context.query.manageDomain){const id=text(this.context.query.manageDomain,160,'子域 ID');this.response.body.smsWorkspace=await domainWorkspace(this,id);workspaceNavigation(this,id);}
     }
   }
@@ -233,7 +246,7 @@ export async function apply(ctx: Context) {
   }
   class SmsStudentsHandler extends SmsApiHandler {
     async get() { await this.run(() => service.list(this.user._id, this.context.query.q, this.context.query.page, this.context.query.status, { grade: this.context.query.grade, school: this.context.query.school, domainId: this.context.query.domainId })); }
-    async post() { await this.run(() => service.create(this.user._id, this.body())); }
+    async post() { await this.run(async () => withActivationState(await service.create(this.user._id, this.body()))); }
   }
   class SmsStudentHandler extends SmsApiHandler {
     async get() { await this.run(() => service.detail(this.user._id, this.context.params.id)); }
@@ -302,7 +315,7 @@ export async function apply(ctx: Context) {
   }
   class SmsBulkHandler extends SmsApiHandler {
     async get() { await this.run(() => bulk.history(this.user._id)); }
-    async post() { await this.run(() => bulk.preview(this.user._id, this.body())); }
+    async post() { await this.run(async () => withActivationState(await bulk.preview(this.user._id, this.body()))); }
   }
   class SmsBulkJobHandler extends SmsApiHandler {
     async get() { await this.run(() => bulk.detail(this.user._id, this.context.params.id)); }
@@ -312,7 +325,7 @@ export async function apply(ctx: Context) {
     async post() { await this.run(() => bulk.undo(this.user._id, this.context.params.id)); }
   }
   class SmsImportParseHandler extends SmsApiHandler { async post() { await this.run(() => studentImport.parse(this.user._id, this.body())); } }
-  class SmsImportPreviewHandler extends SmsApiHandler { async post() { await this.run(() => studentImport.preview(this.user._id, this.body())); } }
+  class SmsImportPreviewHandler extends SmsApiHandler { async post() { await this.run(async () => withActivationState(await studentImport.preview(this.user._id, this.body()))); } }
   class SmsImportsHandler extends SmsApiHandler { async get() { await this.run(() => studentImport.history(this.user._id)); } }
   class SmsImportJobHandler extends SmsApiHandler {
     async get() { await this.run(() => studentImport.detail(this.user._id, this.context.params.id)); }
@@ -334,6 +347,9 @@ export async function apply(ctx: Context) {
   class SmsDomainMembersHandler extends SmsApiHandler {
     async get() { await this.run(() => organization.domainMembers(this.user._id, this.context.params.id, this.context.query.q, this.context.query.page)); }
     async post() { await this.run(() => organization.domainMembership(this.user._id, this.context.params.id, this.body())); }
+  }
+  class SmsClassPinHandler extends SmsApiHandler {
+    async post() { await this.run(() => organization.setPin(this.user._id, this.context.params.id, this.body())); }
   }
   class SmsClassesHandler extends SmsApiHandler {
     async get() { await this.run(() => organization.classList(this.user._id, this.context.query.q, this.context.query.domainId, this.context.query.status, this.context.query.page)); }
@@ -415,6 +431,7 @@ export async function apply(ctx: Context) {
   ctx.Route('sms_api_member_import_cancel', '/sms/api/domains/:id/member-import/:batch/cancel', SmsMemberImportCancelHandler);
   ctx.Route('sms_api_domain_members', '/sms/api/domains/:id/members', SmsDomainMembersHandler);
   ctx.Route('sms_api_classes', '/sms/api/classes', SmsClassesHandler);
+  ctx.Route('sms_api_class_pin', '/sms/api/classes/:id/pin', SmsClassPinHandler);
   ctx.Route('sms_api_class', '/sms/api/classes/:id', SmsClassHandler);
   ctx.Route('sms_panel', '/sms', SmsPanelHandler);
   ctx.Route('sms_domain_manage', '/sms/domain', SmsDomainManageHandler);

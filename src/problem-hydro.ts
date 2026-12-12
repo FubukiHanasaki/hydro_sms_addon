@@ -1,5 +1,6 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
-import { Context, PERM, UserModel, ForbiddenError, ValidationError } from 'hydrooj';
+import { Context, PERM, UserModel, ForbiddenError } from 'hydrooj';
+import { SmsValidationError } from './error-pages';
 import { StudentService } from './service';
 import { SmsError } from './types';
 import { ObjectId } from 'mongodb';
@@ -9,7 +10,7 @@ import { ObjectId } from 'mongodb';
 export function installProblemPermissions(ctx:Context,students:StudentService){
  const create=PERM.PERM_CREATE_PROBLEM,edit=PERM.PERM_EDIT_PROBLEM|PERM.PERM_EDIT_PROBLEM_SELF|PERM.PERM_REJUDGE_PROBLEM|PERM.PERM_REJUDGE;
  const bind=(h:any)=>{h.args.domainId=h.domain._id;if(h.context.params?.pid!==undefined)h.args.pid=h.context.params.pid;if(h.context.params?.rid!==undefined)h.args.rid=h.context.params.rid;};
- const operation=(h:any)=>{const b=h.context.request.body??{};if(b.operation!==undefined&&typeof b.operation!=='string')throw new ValidationError('操作格式无效');h.args.operation=b.operation;return b.operation??'';};
+ const operation=(h:any)=>{const b=h.context.request.body??{};if(b.operation!==undefined&&typeof b.operation!=='string')throw new SmsValidationError('操作格式无效');h.args.operation=b.operation;return b.operation??'';};
  const requireAction=async(h:any,code:string,domain=h.domain._id)=>{
   try{await students.requireAction(h.user?._id??0,code,[domain]);}catch(e){if(e instanceof SmsError)throw new ForbiddenError();throw e;}
   let scope:bigint;try{scope=BigInt(h.session?.scope??h.user.scope);}catch{throw new ForbiddenError();}
@@ -55,14 +56,14 @@ export function installProblemPermissions(ctx:Context,students:StudentService){
  ctx.on('handler/before-prepare/ProblemMain',async(h:any)=>{
   bind(h);if(h.context.method!=='POST')return;const op=operation(h);
   if(op==='copy'){
-   const target=h.args.target;if(typeof target!=='string')throw new ValidationError('目标子域无效');
+   const target=h.args.target;if(typeof target!=='string')throw new SmsValidationError('目标子域无效');
    const domains=ctx.db.db.collection('domain');
    const d=await domains.findOne({_id:target as any},{projection:{_id:1}})??await domains.findOne({lower:target.toLowerCase()},{projection:{_id:1}});
    if(!d)throw new ForbiddenError();h.args.target=String(d._id);await requireAction(h,'problems.create',String(d._id));
    // Some Hydro versions project out hidden/owner before filtering copied
    // sources. Validate visibility from complete permission fields first.
    const raw=h.args.pids,ids=(Array.isArray(raw)?raw:typeof raw==='string'?raw.split(','):[]).map(Number);
-   if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0))throw new ValidationError('题目列表无效');
+   if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0))throw new SmsValidationError('题目列表无效');
    const unique=[...new Set(ids)],sources=await ctx.db.db.collection('document').find({domainId:h.domain._id,docType:10,docId:{$in:unique}},{projection:{docId:1,owner:1,maintainer:1,hidden:1}}).toArray();
    if(sources.length!==unique.length||!h.user.hasPerm(PERM.PERM_VIEW_PROBLEM)||sources.some(p=>p.hidden&&!h.user.own(p)&&!h.user.hasPerm(PERM.PERM_VIEW_PROBLEM_HIDDEN)))throw new ForbiddenError();
    h.args.pids=ids;

@@ -1,4 +1,7 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
+.sms-activation .activation-active-notice{color:#166534;background:#dcfce7;border-left:3px solid #22a35a;padding:12px 14px;margin:0 0 18px;line-height:1.6;overflow-wrap:anywhere}
+.sms-activation .activation-active-notice strong{color:inherit;font-weight:700}
+.theme--dark .sms-activation .activation-active-notice{color:#bbf7d0;background:#12432c;border-color:#4ade80}
 .sms-activation .activation-check,.activation-admin-dialog .activation-check{display:flex;flex-direction:row}.sms-activation .activation-check input,.activation-admin-dialog .activation-check input{width:auto}
 #sms-activation-admin table{min-width:760px}
 .sms-activation{max-width:660px;margin:24px auto}.sms-activation .section__header{padding:22px 28px}.sms-activation .section__body{padding:24px 28px 28px}.activation-steps{display:flex;list-style:none;margin:0 0 26px;padding:0;gap:20px;counter-reset:activation-step}.activation-steps li{display:flex;align-items:center;gap:8px;font-size:15px;counter-increment:activation-step}.activation-steps li:before{content:counter(activation-step);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#f1f4f7;color:#334155}.activation-steps li[aria-current=step]{font-weight:600}.activation-steps li[aria-current=step]:before{background:#e2f1ff;color:#1475bd}.activation-field{display:flex;flex-direction:column;gap:7px;margin-bottom:18px}.activation-field .textbox{width:100%;box-sizing:border-box}.activation-code-row{display:flex;align-items:flex-end;gap:12px}.activation-code-row .activation-field{flex:1;min-width:0}.activation-code-row button{margin-bottom:18px;white-space:nowrap}.activation-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:22px}.activation-error{color:#c62828;background:#fff4f3;padding:12px 14px;border-left:3px solid #e45858}.activation-identity{background:#f3f8fc;border:1px solid #e0edf7;padding:18px;margin-bottom:22px}.activation-identity h2{font-size:22px;margin:0 0 10px}.activation-identity p{margin:12px 0 0;line-height:1.6}.activation-classes{display:flex;flex-wrap:wrap;gap:7px}.activation-classes span{background:#fff;padding:4px 9px;border:1px solid #d9e7f1;border-radius:3px}.activation-check{display:flex;align-items:flex-start;gap:9px;margin:18px 0;line-height:1.6}.activation-check input{flex-shrink:0;margin-top:5px}.activation-name-state{min-height:24px;margin:-8px 0 15px}.activation-name-state[data-valid=false]{color:#c62828}.activation-name-state[data-valid=true]{color:#168243}.activation-password-fields p{margin:0 0 18px}.activation-admin-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.activation-admin-toolbar>span{margin-right:auto}.activation-table-scroll{overflow:auto;max-height:58vh}.activation-admin-dialog{width:min(900px,94vw);padding:22px;border:0;box-sizing:border-box;box-shadow:0 15px 50px #0003}.activation-admin-dialog::backdrop{background:#0006}.activation-admin-dialog header,.activation-admin-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px}.activation-admin-dialog h2{font-size:24px;margin:0 0 18px}.activation-admin-dialog table{min-width:560px}#sms-activation-admin td{vertical-align:middle}#sms-activation-admin .activation-retired td:nth-child(4){color:#a33131}.activation-job{display:flex;align-items:center;gap:14px;padding-top:15px}.sms-activation [hidden],.activation-admin-dialog [hidden]{display:none!important}@media(max-width:600px){.sms-activation{margin:8px auto}.sms-activation .section__header{padding:20px}.sms-activation .section__body{padding:20px}.activation-steps{gap:12px;justify-content:space-between}.activation-steps li{font-size:14px;gap:5px}.activation-steps li:before{width:23px;height:23px}.activation-code-row{gap:8px}.activation-code-row button{padding-left:12px;padding-right:12px}.activation-admin-toolbar>span{width:100%}.activation-admin-dialog{padding:16px}.activation-admin-toolbar .button{margin:0}}
@@ -8,3 +11,50 @@
 .sms-activation .activation-candidate{align-items:flex-start}.sms-activation .activation-candidate input{margin-top:7px}.activation-student-info{flex:1;min-width:0}.sms-activation .activation-basic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px;margin-top:8px}.activation-basic-field{display:flex;flex-direction:column;gap:3px;line-height:1.5;overflow-wrap:anywhere}.activation-basic-field.is-wide{grid-column:1/-1}.activation-basic-label{font-size:13px}.activation-basic-field>span:last-child{font-size:15px}
 
 #sms-activation-admin .activation-active td:nth-child(3){color:#168243}#sms-activation-admin .activation-retired td:nth-child(3){color:#8b5e3c}
+
+#activation-tasks { margin-top: 20px; padding: 15px 0; border-block: 1px solid #8995a533; }
+.activation-pager,.activation-job,#activation-filter { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+#activation-filter { margin-top:18px; }
+#activation-filter .textbox { box-sizing:border-box; }
+#activation-filter .textbox { flex:1; min-width:180px; }
+#activation-filter .select { width:auto; }
+#activation-filter :is(.textbox,.select,.button),.activation-pager .button { margin:0; height:36px; }
+.activation-pager > span,.activation-job > span { margin-right:auto; }
+.activation-pager .select { width:auto; margin:0; height:36px; }
+#activation-filter { scroll-margin-top:60px; }
+@media (max-width:520px) { .activation-pager > span { flex:1 0 100%; } }
+#activation-job-pager { margin-top:14px; }
+#activation-admin-rows[aria-busy] { opacity:.6; }
+#sms-activation-admin .activation-table-scroll { max-height:none; }
+#sms-activation-admin td { overflow-wrap:anywhere; }
+.activation-admin-dialog { max-height:calc(100dvh - 24px); }
+.activation-admin-dialog footer { flex-wrap:wrap; }
+.theme--dark .activation-admin-dialog { background:#323334; color:#eee; }
+.theme--dark .sms-activation .activation-identity,
+.theme--dark .sms-activation .activation-candidate:has(input:checked) { background:#21394d; border-color:#5184ac; color:#e4f1fc; }
+.theme--dark .sms-activation .activation-classes span,
+.theme--dark .sms-activation .activation-steps li::before { background:#384552; color:#eee; border-color:#657788; }
+.theme--dark .sms-activation .activation-steps li[aria-current=step]::before { background:#235782; color:#fff; }
+.theme--dark .activation-error { background:#4b2929; color:#ffcfcb; }
+.theme--dark .activation-name-state[data-valid=false],
+.theme--dark #sms-activation-admin .activation-retired td:nth-child(4) { color:#ffb8b3; }
+.theme--dark .activation-name-state[data-valid=true],
+.theme--dark #sms-activation-admin .activation-active td:nth-child(3) { color:#9ce3b5; }
+.theme--dark #sms-activation-admin .activation-retired td:nth-child(3) { color:#efc69d; }
+@media (max-width:767px) {
+  #activation-filter { display:grid; grid-template-columns:1fr auto auto; }
+  #activation-filter .textbox { grid-column:1/-1; width:100%; }
+  .activation-pager { gap:6px; }
+  #sms-activation-admin table { display:block; width:100%; min-width:0; white-space:normal; }
+  #sms-activation-admin table.section__table-header { display:none; }
+  #sms-activation-admin thead { position:absolute; clip-path:inset(50%); }
+  #activation-admin-rows { display:block; }
+  #activation-admin-rows tr { height:auto; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:12px; }
+  #activation-admin-rows td { height:auto; display:block; padding:0; border:0; white-space:normal; }
+  #activation-admin-rows td:first-child { font-weight:600; }
+  #activation-admin-rows td { font-size:14px; line-height:1.45; }
+  #activation-admin-rows td:nth-child(3) { grid-area:1/2; }
+  #activation-admin-rows td:nth-child(even) { font-size:13px; }
+  #activation-admin-rows td:nth-child(4) { text-align:right; }
+  #activation-admin-rows td[colspan] { grid-column:1/-1; font-weight:400; }
+}

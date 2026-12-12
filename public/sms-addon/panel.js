@@ -214,7 +214,7 @@
     try {
       const result = await api(student ? `${app.dataset.api}/${encodeURIComponent(student.id)}` : app.dataset.api, body);
       SmsUI.saved($('sms-student-dialog'));$('sms-student-dialog').close();
-      notice(result.generatedAccount ? result.generatedAccount.activationPending?`学生已创建。账号 ${result.generatedAccount.username}（UID ${result.generatedAccount.uid}）待激活，请在账号激活管理中补充激活手机号。`:`学生已创建。Hydro 用户名：${result.generatedAccount.username}，初始密码：${result.generatedAccount.username}，UID：${result.generatedAccount.uid}。` : student ? '学生资料已保存。' : '学生档案已创建。');
+      notice(result.generatedAccount ? result.generatedAccount.activationPending?`学生已创建。账号 ${result.generatedAccount.username}（UID ${result.generatedAccount.uid}）待激活。${result.activationOpen===true?'请通知学生在注册页选择「领取老师分发的账号」。':result.activationOpen===false?'激活入口暂不可用，学生暂时无法登录。':'请先确认激活入口可用。'}`:`学生已创建。Hydro 用户名：${result.generatedAccount.username}，初始密码：${result.generatedAccount.username}，UID：${result.generatedAccount.uid}。` : student ? '学生资料已保存。' : '学生档案已创建。');
       await loadFilterOptions();
       await loadStudents();
     } catch (error) { $('sms-dialog-error').textContent = error.message; $('sms-dialog-error').hidden = false; $('sms-dialog-error').scrollIntoView({ block: 'nearest' }); }
@@ -242,7 +242,7 @@
         $('sms-grant-uid').focus();
       });
       const revoke = element('button', 'link sms-link', '撤销'); revoke.type = 'button'; revoke.addEventListener('click', async () => {
-        if (!confirm(`撤销 UID ${grant.uid} 的全部追加授权？`)) return;
+        if (!await SmsConfirm(`撤销 UID ${grant.uid} 的全部追加授权？`, "撤销全部")) return;
         revoke.disabled = true;
         try { await api(app.dataset.permissions, { action: 'revoke', uid: grant.uid, revision: state.policy.revision }); await loadPolicy(); notice('授权已撤销。'); }
         catch (error) { notice(error.message, true); } finally { revoke.disabled = false; }
@@ -297,15 +297,40 @@
     if (!records.length) { const row = element('tr'); const cell = element('td', '', '暂无操作记录'); cell.colSpan = 5; row.append(cell); rows.append(row); }
   }
   async function switchTab(tab,fromHistory=false) {
-    if(app.dataset.scopeDomain&&!app.dataset.scopeTabs.split(' ').includes(tab))tab=app.dataset.scopeTabs.trim().split(' ')[0]||'students';
-    const tabs=['students','permissions','audit','organization','exams','accounts','rating','courses','schedules','teachers','academic'];if(!tabs.includes(tab))tab='students';
-    const required={exams:'exams.read',accounts:'accounts.read',academic:'reports.read',audit:'audit.read'};if(tab==='permissions'&&!state.me.admin||required[tab]&&!state.me.capabilities[required[tab]]){notice('没有此功能的访问权限',true);return;}
-    if(!fromHistory&&!SmsUI.navigate(tab))return;
+    const requested = tab;
+    const available = [...app.querySelectorAll('.sms-nav:not([hidden])')].map(button => button.dataset.tab);
+    if (!available.length) { notice('当前子域没有可用的管理模块', true); return; }
+    if (!available.includes(tab)) tab = available[0];
+    if (!fromHistory && !SmsUI.navigate(tab)) {
+      if ($('sms-module')) $('sms-module').value = state.tab;
+      return;
+    }
+    if (requested !== tab && location.hash) SmsUI.replaceTab(tab);
+    if ($('sms-module')) $('sms-module').value = tab;
     globalThis.SmsRefreshIdentity?.();
-    state.tab = tab; notice('');document.querySelectorAll('[data-domain-view]').forEach(link=>{const active=link.dataset.domainView===tab;link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+    state.tab = tab;
+    if (requested !== tab && (!app.dataset.scopeDomain || requested !== 'students')) notice('该模块不可用，已切换到可访问的页面。', true);
+    else if (!state.me.initialized) notice('插件尚未初始化，请由服务器维护人员指定首位插件管理员。');
+    else notice('');
+    document.querySelectorAll('[data-domain-view]').forEach(link=>{const active=link.dataset.domainView===tab;link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
     for (const name of ['students', 'permissions', 'audit', 'organization', 'exams', 'accounts', 'rating', 'courses', 'schedules', 'teachers', 'academic']) $(`sms-${name}-section`).hidden = name !== tab;
-    document.querySelectorAll('.sms-nav').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab));
-    try { if (tab === 'exams' || tab === 'organization' || tab === 'accounts' || tab === 'rating' || tab === 'courses' || tab === 'schedules' || tab === 'teachers' || tab === 'academic') { app.dispatchEvent(new CustomEvent('sms:tab', { detail: { tab, me: state.me } })); return; } if (tab === 'permissions') {app.dispatchEvent(new CustomEvent('sms:tab',{detail:{tab,me:state.me}}));await loadPolicy();} else if (tab === 'audit') await loadAudit(); else { await loadFilterOptions(); await loadStudents(); } }
+    for (const button of app.querySelectorAll('.sms-nav')) {
+      const active = button.dataset.tab === tab;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
+    try {
+      if (tab === 'students') {
+        await loadFilterOptions();
+        if (state.tab === tab) await loadStudents();
+      } else if (tab === 'audit') {
+        await loadAudit();
+      } else {
+        app.dispatchEvent(new CustomEvent('sms:tab', { detail: { tab, me: state.me } }));
+        if (tab === 'permissions') await loadPolicy();
+      }
+    }
     catch (error) { notice(error.message, true); }
   }
   $('sms-search-form').addEventListener('submit', (event) => { event.preventDefault(); state.page = 1; notice(''); loadStudents(); });
@@ -313,7 +338,9 @@
   $('sms-reset-filters').addEventListener('click', () => { $('sms-search-form').reset(); state.page = 1; notice(''); loadStudents(); });
   $('sms-prev').addEventListener('click', () => { state.page--; loadStudents(); });
   $('sms-next').addEventListener('click', () => { state.page++; loadStudents(); });
-  app.addEventListener('sms:bulk-complete', () => Promise.all([loadFilterOptions(), loadStudents()]).catch(e => notice(e.message, true)));
+  app.addEventListener('sms:bulk-complete', () => {
+    if (state.tab === 'students') loadFilterOptions().then(loadStudents).catch(e => notice(e.message, true));
+  });
   $('sms-create').addEventListener('click', () => openStudent());
   $('sms-close-dialog').addEventListener('click', () => $('sms-student-dialog').close());
   $('sms-cancel-dialog').addEventListener('click', () => $('sms-student-dialog').close());
@@ -323,7 +350,7 @@
   let scopeTimer; $('sms-scope-search').addEventListener('input', () => { clearTimeout(scopeTimer); scopeTimer = setTimeout(() => loadScope().catch((error) => notice(error.message, true)), 250); });
   $('sms-refresh-audit').addEventListener('click', () => loadAudit().catch((error) => notice(error.message, true)));
   document.querySelectorAll('.sms-nav').forEach((button) => button.addEventListener('click', () => switchTab(button.dataset.tab)));
-  const route=()=>{if(state.me)switchTab(['domains','classes'].includes(location.hash.slice(1))?'organization':location.hash.slice(1)||'students',true);};
+  const route=()=>{if(state.me)return switchTab(['domains','classes'].includes(location.hash.slice(1))?'organization':location.hash.slice(1)||'students',true);};
   app.addEventListener('sms:route',route);
   let identityRequest=null,lastIdentityCheck=0,authoritySignature;
   const signature=me=>JSON.stringify([me.uid,me.admin,me.teacher,me.templateId,me.capabilities,Object.fromEntries(Object.entries(me.scopes).map(([code,ids])=>[code,ids===null?null:[...ids].sort()])),me.grants,me.classes.map(c=>c.id).sort(),me.boundStudentId,me.teacherProfileId]);
@@ -333,16 +360,27 @@
     try {
       state.me = await api(app.dataset.me);authoritySignature=signature(state.me);lastIdentityCheck=Date.now();
       $('sms-identity').textContent = `UID ${state.me.uid} · ${state.me.admin ? '插件管理员' : state.me.templateId!=='legacy' ? state.me.templateName : state.me.teacher ? '任课教师' : state.me.grants.length ? '已授权用户' : state.me.boundStudentId ? '学生本人' : 'Hydro 用户'}`;
-      $('sms-accounts-nav').hidden = !state.me.capabilities['accounts.read'];
-      document.querySelector('[data-tab=teachers]').hidden=!state.me.teacher&&!state.me.teacherProfileId&&!state.me.capabilities['teachers.read'];
-      $('sms-academic-nav').hidden = !state.me.capabilities['reports.read'];
-      $('sms-audit-nav').hidden = !state.me.capabilities['audit.read'];
-      $('sms-create').hidden = !state.me.capabilities['students.create'];$('sms-permissions-nav').hidden = !state.me.admin;
-      if (!state.me.initialized) notice('插件尚未初始化，请由服务器维护人员指定首位插件管理员。');
-      if(app.dataset.scopeDomain){document.querySelectorAll('.sms-nav').forEach(n=>n.hidden=!app.dataset.scopeTabs.split(' ').includes(n.dataset.tab));}
+      const me = state.me;
+      const allowed = {
+        teachers: me.teacher || me.teacherProfileId || me.capabilities['teachers.read'],
+        academic: me.capabilities['reports.read'], exams: me.capabilities['exams.read'],
+        accounts: me.capabilities['accounts.read'], audit: me.capabilities['audit.read'],
+        permissions: me.admin, courses: me.capabilities['courses.read'], schedules: me.capabilities['schedules.read'],
+      };
+      const scoped = app.dataset.scopeDomain ? app.dataset.scopeTabs.trim().split(/\s+/) : null;
+      const mobile = $('sms-module');
+      for (const button of app.querySelectorAll('.sms-nav')) {
+        const key = button.dataset.tab;
+        button.hidden = scoped ? !scoped.includes(key) : Object.hasOwn(allowed, key) && !allowed[key];
+        button.parentElement.hidden = button.hidden;
+        if (mobile && !button.hidden) mobile.add(new Option(button.textContent.trim(), key));
+      }
+      if (mobile) {
+        mobile.closest('nav').hidden = mobile.options.length < 2;
+        mobile.addEventListener('change', () => switchTab(mobile.value));
+      }
+      $('sms-create').hidden = !me.capabilities['students.create'];
       app.dispatchEvent(new CustomEvent('sms:ready', { detail: state.me }));
-      await loadFilterOptions();
-      await loadStudents();
       await route();
     } catch (error) { notice(error.message, true); $('sms-identity').textContent = '无法确认访问权限'; $('sms-summary').textContent = '请确认登录状态后刷新页面'; }
   })();

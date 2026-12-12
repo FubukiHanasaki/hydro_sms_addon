@@ -3,7 +3,7 @@
  const root=document.getElementById('sms-activation');if(!root||root.dataset.enabled!=='1')return;
  const $=id=>document.getElementById('activation-'+id);let id=sessionStorage.getItem('sms-activation-id'),selection,view,nameVersion=0,validName=false,submitting=false,timer;
  const forms=['student-form','selection-form','phone-form','confirm-form','result'];
- function screen(key,n){for(const form of forms)$(form).hidden=form!==key;for(const[i,li]of root.querySelectorAll('.activation-steps li').entries())if(i===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');$('error').hidden=true;}
+ function screen(key,n){for(const form of forms)$(form).hidden=form!==key;for(const[i,li]of root.querySelectorAll('.activation-steps li').entries())if(i===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');$('error').hidden=true;$('active').hidden=true;}
  const showError=e=>{const n=$('error');n.textContent=e.message;n.hidden=false;};
  async function api(action,data={}){const r=await fetch('/sms/api/activation',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-SMS-Request':'1',Accept:'application/json'},body:JSON.stringify({action,...data})});const b=await r.json().catch(()=>({}));if(!r.ok||!Object.hasOwn(b,'data'))throw Error(b.message||'操作未完成，请稍后重试');return b.data;}
  function passwordFields(){const enabled=view?.passwordRequired||$('change-password').checked;$('password-fields').hidden=!enabled;for(const n of[$('password'),$('password-verify')]){n.required=enabled;n.disabled=!enabled;if(!enabled)n.value='';}}
@@ -27,7 +27,26 @@
   for(const item of candidates){const label=document.createElement('label');label.className='activation-candidate';const radio=document.createElement('input');radio.type='radio';radio.name='activation-student';radio.required=true;const info=window.SmsActivationStudentCard(item);label.append(radio,info);radio.addEventListener('change',()=>{selection=item;$('select').disabled=false;});$('candidates').append(label);}
   screen('selection-form',0);
  }
- $('student-form').addEventListener('submit',async e=>{e.preventDefault();$('search').disabled=true;$('error').hidden=true;try{const {candidates}=await api('lookup',{name:$('name').value});if(!candidates.length)throw Error('未找到该姓名的待激活档案，请核对姓名或联系教务');showSelection(candidates);}catch(e){showError(e);}finally{$('search').disabled=false;}});
+ function showActive(usernames,hasPending){
+  const notice=$('active');notice.replaceChildren();
+  if(hasPending||usernames.length>1)notice.append('查到同名学生，请核对用户名。');
+  for(const username of usernames){
+   const row=document.createElement('div'),login=document.createElement('strong');login.textContent=username;
+   row.append('账号已激活，请使用 ',login,' 直接登录。');notice.append(row);
+  }
+  notice.hidden=false;
+ }
+ $('name').addEventListener('input',()=>{$('active').hidden=true;$('error').hidden=true;});
+ $('student-form').addEventListener('submit',async e=>{
+  e.preventDefault();const name=$('name').value;$('search').disabled=true;$('error').hidden=true;$('active').hidden=true;
+  try{
+   const {candidates,activeUsernames=[]}=await api('lookup',{name});
+   if(name!==$('name').value)return;
+   if(!candidates.length&&!activeUsernames.length)throw Error('未找到该姓名的待激活档案，请核对姓名或联系教务');
+   if(candidates.length)showSelection(candidates);
+   if(activeUsernames.length)showActive(activeUsernames,candidates.length>0);
+  }catch(e){if(name===$('name').value)showError(e);}finally{$('search').disabled=false;}
+ });
  $('selection-form').addEventListener('submit',e=>{e.preventDefault();if(!selection)return;clearChallenge();$('selected').textContent=[selection.name,...selection.classes].join(' · ');screen('phone-form',1);$('phone').focus();});
  $('search-back').addEventListener('click',restart);$('student-back').addEventListener('click',restart);
  $('acknowledge').addEventListener('change',updateConfirm);

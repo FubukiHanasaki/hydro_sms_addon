@@ -16,7 +16,7 @@
    try{
     const data=await api(path,{date:date.value,file:{...file,...sheet?{sheet}:{}},...course?{courseId:course._id,courseVersion:course.version}:{},...mapping?{mapping}:{},...defaultStatus!==undefined?{defaultStatus}:{}});
     if(!alive()||current!==serial)return;
-    panel.replaceChildren();dirty=false;const head=el('div','sms-attendance-preview-head');head.append(el('h3','','考勤导入预览'),button('关闭预览',()=>{if(dirty&&!confirm('放弃预览中的调整？'))return;++serial;panel.hidden=true;panel.replaceChildren();dirty=false;}));panel.append(head);
+    panel.replaceChildren();dirty=false;const head=el('div','sms-attendance-preview-head');head.append(el('h3','','考勤导入预览'),button('关闭预览',async()=>{if(dirty&&!await SmsConfirm('放弃预览中的调整？'))return;++serial;panel.hidden=true;panel.replaceChildren();dirty=false;}));panel.append(head);
     const columns=el('div','sms-attendance-columns');
     if(data.sheets.length>1){const label=el('label','','工作表'),s=select(data.sheets.map(s=>[s,s]),data.sheet);label.append(s);columns.append(label);s.onchange=()=>preview(undefined,s.value);}
     const mappings={};for(const[key,label]of Object.entries(data.fields)){
@@ -47,7 +47,7 @@
     panel.scrollIntoView({block:'start'});panel.focus({preventScroll:true});
    }catch(e){if(alive()&&current===serial){panel.replaceChildren(error);error.textContent=e.message;}}finally{if(current===serial){importButton.disabled=false;panel.removeAttribute('aria-busy');panel.style.minHeight='';}}
   }
-  picker.onchange=async()=>{const selected=picker.files[0];if(!selected)return;if(selected.size>2*1024*1024){panel.hidden=false;panel.replaceChildren(error);error.textContent='文件不能超过 2 MB';return;}if(dirty&&!confirm('放弃当前导入预览中的调整，读取新表格？'))return;
+  picker.onchange=async()=>{const selected=picker.files[0];if(!selected)return;if(selected.size>2*1024*1024){panel.hidden=false;panel.replaceChildren(error);error.textContent='文件不能超过 2 MB';return;}if(dirty&&!await SmsConfirm('放弃当前导入预览中的调整，读取新表格？'))return;
    try{const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('无法读取文件'));reader.readAsDataURL(selected);});if(!alive())return;file={filename:selected.name,content};dirty=false;await preview();}catch(e){panel.hidden=false;panel.replaceChildren(error);error.textContent=e.message;}finally{picker.value='';}
   };
  }};

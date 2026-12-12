@@ -22,3 +22,7 @@
 .sms-signin-registering .sms-signin-registration{transform:translate(0,-50%);opacity:1;visibility:visible;transition-delay:.1s}
 .sms-signin-registering .sms-signin-return{opacity:1;visibility:visible;transition-delay:.38s}
 @media(prefers-reduced-motion:reduce){.dialog--signin .dialog--signin__bg,.dialog--signin .dialog--signin__main,.dialog--signin .dialog--signin__main>form,.dialog--signin .dialog--signin__side,.sms-signin-registration,.sms-signin-return{transition:none}}
+
+.theme--dark .sms-register-dialog { background:#323334; color:#eee; }
+.theme--dark :is(.sms-register-dialog,.sms-register-page) .sms-register-choice { color:inherit; border-color:#58636e; }
+.theme--dark :is(.sms-register-dialog,.sms-register-page) .sms-register-choice:is(:hover,:focus-visible) { background:#22394b; border-color:#5f9fd6; }

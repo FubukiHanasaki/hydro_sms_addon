@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="theme--{{ handler.user.theme or 'default' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>系统暂时无法处理请求</title>
+  <style>
+    body { margin:0; padding:0 16px; min-height:100vh; display:grid; align-items:center; background:#f4f6f9; color:#22354a; font-family:system-ui,sans-serif }
+    .theme--dark body { background:#14191f; color:#edf3f8 }
+  </style>
+</head>
+<body>
+  {% set status = 500 %}
+  {% set retry = handler.request.method == 'get' %}
+  {% set heading = "系统暂时无法处理请求" %}
+  {% if retry %}
+    {% set advice = "请稍后重新加载页面。如果仍然打不开，请把出错时间和刚才的操作告诉老师或管理员。" %}
+  {% else %}
+    {% set advice = "本次操作可能已经生效。请先检查结果，避免重复提交。如果刚才提交了代码，请先查看提交记录。" %}
+  {% endif %}
+  {% include "partials/sms_error.html" %}
+</body>
+</html>

@@ -225,7 +225,7 @@
             const recent = el('td');
             recent.append(el('span', `sms-rating-delta ${u.recent.delta > 0 ? 'sms-rating-up' : u.recent.delta < 0 ? 'sms-rating-down' : ''}`, signed(u.recent.delta)), el('span', 'sms-secondary', u.recent.text));
             const action = el('td');
-            if (!data.anonymous) action.append(button('历史记录', () => history(u.uid, historyBase), 'link')); else action.textContent = '—';
+            if (!data.anonymous) action.append(button('历史记录', () => history(u.uid, historyBase), 'link')); else { action.textContent = '—'; action.className='sms-rating-no-action'; }
             row.append(el('td', '', u.rank ?? '—'), account, rating, recent, el('td', '', u.rated ? u.contests : '—'), action);
             rows.append(row);
         }

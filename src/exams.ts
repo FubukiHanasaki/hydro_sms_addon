@@ -11,17 +11,17 @@ import { SmsError } from './types';
 import { object, text } from './validation';
 import { NameService } from './names';
 import { ExamDeletionService } from './exam-deletion';
-export const EXAM_BRIDGE = Symbol.for('hydro.sms.exams');
-export const OFFLINE_BRIDGE = Symbol.for('hydro.offline-judge');
-export interface ExamDoc extends VisibilitySettings { _id: string; domainId: string; contestId: string; classIds: string[]; examType: string; scope: string; source: string; remark: string; archived: boolean; version: number; updatedBy: number; updatedAt: Date }
-export interface ExamHost { contest(actor: number, domain: string, id: string, manager?: boolean): Promise<any | null>; remove?(domainId:string,contestId:string):Promise<void>; standings?(contest:any):Promise<{uid:number;rank:number;score:number;scores:(number|null)[]}[]> }
+import { ExamDefaultAttendance, defaultAttendanceSetting, publicContest, type DefaultAttendanceHost } from './exam-default-attendance';
+export interface ExamDoc extends VisibilitySettings { _id: string; domainId: string; contestId: string; classIds: string[]; examType: string; scope: string; source: string; remark: string; archived: boolean; defaultAttend?: boolean; defaultAttendance?: boolean; version: number; updatedBy: number; updatedAt: Date }
+export interface ExamHost extends DefaultAttendanceHost { contest(actor: number, domain: string, id: string, manager?: boolean): Promise<any | null>; remove?(domainId:string,contestId:string):Promise<void>; standings?(contest:any):Promise<{uid:number;rank:number;score:number;scores:(number|null)[]}[]> }
 const eligible = ['oi','ioi','strictioi','acm'];
 export class ExamService {
  readonly deletion:ExamDeletionService;
- constructor(private db: Db, private students: StudentService, private org: OrganizationService, private rating: RatingService, private host: ExamHost) {this.deletion=new ExamDeletionService(db,students,org,rating,this,host);}
+ readonly defaultAttendance:ExamDefaultAttendance;
+ constructor(private db: Db, private students: StudentService, private org: OrganizationService, private rating: RatingService, private host: ExamHost) {this.deletion=new ExamDeletionService(db,students,org,rating,this,host);this.defaultAttendance=new ExamDefaultAttendance(db,host,(key,work)=>org.locked(key,work));}
  get exams(){return this.db.collection<ExamDoc>('sms_exams');}
  get settings(){return this.db.collection('sms_exam_settings');}
- async init(){await this.deletion.init();await this.exams.createIndex({classIds:1,archived:1});await this.rating.sources.createIndex({key:1});await this.db.collection('sms_exam_initializations').createIndex({expiresAt:1},{expireAfterSeconds:0});await restoreNative(this.db);}
+ async init(){await this.deletion.init();await this.exams.createIndex({classIds:1,archived:1});await this.exams.createIndex({defaultAttend:1,archived:1,domainId:1,contestId:1});await this.rating.sources.createIndex({key:1});await this.db.collection('sms_exam_initializations').createIndex({expiresAt:1},{expireAfterSeconds:0});await restoreNative(this.db);}
  key(domain: unknown,id: unknown){const d=text(domain,160,'子域 ID'),c=text(id,24,'比赛 ID');if(!d||! /^[a-f\d]{24}$/i.test(c))throw new SmsError(400,'比赛 ID 无效');return `${d}:${c.toLowerCase()}`;}
  async withSubmission<T>(domainId:string,contestId:string,work:()=>Promise<T>){
   const gates=this.db.collection('sms_exam_submission_gates'),key=this.key(domainId,contestId),token=randomUUID(),expires=()=>new Date(Date.now()+600000);
@@ -97,7 +97,7 @@ export class ExamService {
  private ratingState(config:any,published:any){return {rated:config?.enabled??false,settled:!!published,reviewPending:!!config&&(!!config.enabled!==!!published||(!!published&&((published.review?.configVersion??0)!==(config.version??0)||(published.review?.resultVersion??0)!==(config.resultVersion??0))))};}
  async view(actor:number,e:ExamDoc,c:any){
   const config=await this.db.collection('sms_rating_contests').findOne({_id:e._id as any});const head=await this.rating.head();const published=await this.rating.sources.findOne({generation:head.generation,key:`contest:${e._id}`});
-  return {...e,hidden:examHidden(e),visibilityLabel:visibilityLabel(e),editUrl:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}/edit`,title:c.title,rule:c.rule,beginAt:c.beginAt,endAt:c.endAt,durationMinutes:Math.round((+new Date(c.endAt)-+new Date(c.beginAt))/60000),fullScore:(c.pids??[]).reduce((sum:number,pid:number)=>sum+(c.score?.[pid]??100),0),problemCount:c.pids?.length??0,...this.ratingState(config,published),difficulty:config?.difficulty??'CSP-J',reviewedAt:published?.review?.at??null,canEdit:await this.allowed(actor,e,'exams.update'),canArchive:await this.allowed(actor,e,'exams.archive'),canDelete:await this.deletion.can(actor,e.domainId,e.contestId),canReview:await this.students.authorization.admin(actor),canUpload:!!(globalThis as any)[OFFLINE_BRIDGE]&&+new Date(c.endAt)<=Date.now()&&await this.canUpload(actor,e.domainId,e.contestId),url:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}`,uploadUrl:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}#offline-code`};
+  return {...e,hidden:examHidden(e),visibilityLabel:visibilityLabel(e),editUrl:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}/edit`,title:c.title,rule:c.rule,beginAt:c.beginAt,endAt:c.endAt,durationMinutes:Math.round((+new Date(c.endAt)-+new Date(c.beginAt))/60000),fullScore:(c.pids??[]).reduce((sum:number,pid:number)=>sum+(c.score?.[pid]??100),0),problemCount:c.pids?.length??0,...this.ratingState(config,published),difficulty:config?.difficulty??'CSP-J',reviewedAt:published?.review?.at??null,canEdit:await this.allowed(actor,e,'exams.update'),canArchive:await this.allowed(actor,e,'exams.archive'),canDelete:await this.deletion.can(actor,e.domainId,e.contestId),canReview:await this.students.authorization.admin(actor),canUpload:+new Date(c.endAt)<=Date.now()&&await this.canUpload(actor,e.domainId,e.contestId),url:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}`,uploadUrl:`/d/${encodeURIComponent(e.domainId)}/contest/${e.contestId}#offline-code`};
  }
  async detail(actor:number,domain:unknown,id:unknown){const e=await this.model(actor,domain,id);return this.view(actor,e,await this.native(actor,e));}
  async standings(actor:number,domain:unknown,id:unknown,topValue:unknown=10){
@@ -133,7 +133,7 @@ export class ExamService {
   if(e)await this.require(actor,e,'exams.update');else {await this.students.requireAction(actor,'exams.create',[domainId]);await this.students.requireAction(actor,'exams.update',[domainId]);}
   const cfg=contestId?await this.db.collection('sms_rating_contests').findOne({_id:this.key(domainId,contestId) as any}):null;
   const examTypes=[...new Set(['模拟赛','周测','月测','真题赛',...(e?.examType?[e.examType]:[])])];
-  return {canDelete:contestId?await this.deletion.can(actor,domainId,contestId):false,exam:e??{domainId,contestId,classIds:[domainId],examType:'模拟赛',scope:'',source:'',remark:'',version:0},rated:cfg?.enabled??false,difficulty:cfg?.difficulty??'CSP-J',difficulties:DIFFICULTIES,examTypes,visibility:e?.visibility??'visible',visibleAt:e?.visibleAt?new Date(+new Date(e.visibleAt)+8*3600000).toISOString().slice(0,16):''};
+  return {hidden:e?examHidden(e):false,canDelete:contestId?await this.deletion.can(actor,domainId,contestId):false,exam:e??{domainId,contestId,classIds:[domainId],examType:'模拟赛',scope:'',source:'',remark:'',version:0},rated:cfg?.enabled??false,difficulty:cfg?.difficulty??'CSP-J',difficulties:DIFFICULTIES,examTypes,visibility:e?.visibility??'visible',visibleAt:e?.visibleAt?new Date(+new Date(e.visibleAt)+8*3600000).toISOString().slice(0,16):''};
  }
  async candidates(actor:number,domainValue:unknown){
   const domainId=text(domainValue,160,'比赛子域');await this.students.requireAction(actor,'exams.create',[domainId]);
@@ -141,15 +141,17 @@ export class ExamService {
   for(const c of docs)try{await this.native(actor,{domainId,contestId:String(c.docId)});result.push({id:String(c.docId),title:c.title,rule:c.rule,beginAt:c.beginAt,endAt:c.endAt});}catch(err){if(!(err instanceof SmsError&&err.status===404))throw err;}return result;
  }
  async save(actor:number,value:unknown,nativeWrite?:()=>Promise<void>){
-  await this.requireReady();const b=object(value);this.org.fields(b,['domainId','contestId','classIds','examType','scope','source','remark','difficulty','rated','version','archived','visibility','visibleAt']);
+  await this.requireReady();const b=object(value);this.org.fields(b,['domainId','contestId','classIds','examType','scope','source','remark','difficulty','rated','version','archived','visibility','visibleAt','defaultAttend']);
   const key=this.key(b.domainId,b.contestId),domainId=key.slice(0,key.lastIndexOf(':')),contestId=key.slice(key.lastIndexOf(':')+1);
   if(!Array.isArray(b.classIds)||!b.classIds.length||b.classIds.length>50||new Set(b.classIds).size!==b.classIds.length||b.classIds.some(x=>typeof x!=='string'||!x||x.length>160))throw new SmsError(400,'请选择有效且不重复的参赛班级');
   if(!Number.isSafeInteger(b.version)||(b.version as number)<0||typeof b.rated!=='boolean'||!DIFFICULTIES.includes(b.difficulty as Difficulty))throw new SmsError(400,'版本或比赛设置无效');
   const old=await this.exams.findOne({_id:key});const visibility=visibilitySettings(b,old??{});await this.students.requireAction(actor,old?'exams.update':'exams.create',b.classIds as string[]);if(old)await this.require(actor,old,'exams.update');await this.students.requireAction(actor,'exams.update',b.classIds as string[]);
   for(const id of b.classIds)await this.org.domain(id as string);const c=await this.native(actor,{domainId,contestId});if(!eligible.includes(c.rule))throw new SmsError(400,'此赛制暂不支持模拟赛管理');
-  const data={...visibility,domainId,contestId,classIds:b.classIds as string[],examType:text(b.examType??'模拟赛',80,'比赛类型'),scope:text(b.scope??'',160,'比赛范围'),source:text(b.source??'',300,'来源'),remark:text(b.remark??'',2000,'说明'),archived:old?.archived??false,updatedBy:actor,updatedAt:new Date()};
+  const defaultAttend=defaultAttendanceSetting(b.defaultAttend,old?.defaultAttend);
+  if(defaultAttend&&!nativeWrite&&!publicContest(c))throw new SmsError(400,'只有未设置邀请码或指定参赛范围的公开比赛才能默认参赛');
+  const data={...visibility,defaultAttend,defaultAttendance:old?.defaultAttendance||defaultAttend,domainId,contestId,classIds:b.classIds as string[],examType:text(b.examType??'模拟赛',80,'比赛类型'),scope:text(b.scope??'',160,'比赛范围'),source:text(b.source??'',300,'来源'),remark:text(b.remark??'',2000,'说明'),archived:old?.archived??false,updatedBy:actor,updatedAt:new Date()};
   if((old?.version??0)!==b.version)throw new SmsError(409,'模拟赛信息已更新，请刷新');
-  return this.org.locked(`exam:${key}`,async()=>{
+  const result=await this.org.locked(`exam:${key}`,async()=>{
    const fresh=await this.exams.findOne({_id:key});if((fresh?.version??0)!==b.version)throw new SmsError(409,'模拟赛信息已更新，请刷新');
    await this.students.requireAction(actor,fresh?'exams.update':'exams.create',data.classIds);if(fresh)await this.require(actor,fresh,'exams.update');await this.native(actor,{domainId,contestId});
    if(nativeWrite)await nativeWrite();
@@ -158,14 +160,22 @@ export class ExamService {
    await captureNative(this.db,await this.native(actor,{domainId,contestId}));
    return this.detail(actor,domainId,contestId);
   });
+  await this.defaultAttendance.sync(domainId,contestId);
+  return result;
  }
  async archive(actor:number,domain:unknown,id:unknown,value:unknown){const e=await this.model(actor,domain,id,'exams.archive'),b=object(value);this.org.fields(b,['version','archived']);if(typeof b.archived!=='boolean'||b.version!==e.version)throw new SmsError(409,'资料已变化');await this.students.mutation(actor,'exams.archive',e._id,['archived'],async()=>this.org.locked(`exam:${e._id}`,async()=>{await this.require(actor,e,'exams.archive');await this.native(actor,e);const r=await this.exams.updateOne({_id:e._id,version:e.version},{$set:{archived:b.archived as boolean,updatedBy:actor,updatedAt:new Date()},$inc:{version:1}});if(!r.matchedCount)throw new SmsError(409,'资料已变化');}));return {saved:true};}
+ async uploadRole(actor:number,classIds:string[]){
+  const auth=this.students.authorization;
+  if(await auth.admin(actor))return true;
+  if(!classIds.length||classIds.includes('system'))return false;
+  const taught=await auth.teaching(actor);
+  return classIds.every(id=>taught.includes(id));
+ }
  async canUpload(actor:number,domain:string,id?:string):Promise<boolean|null>{
   if(id&&await this.db.collection('sms_exam_deletions').findOne({_id:this.key(domain,id) as any}))return false;
   if(!await this.ready())return id&&await this.exams.findOne({_id:this.key(domain,id)})?false:null;
   const rows=id?await this.exams.find({_id:this.key(domain,id)}).toArray():await this.exams.find({domainId:domain,archived:false}).toArray();if(id&&!rows.length)return null;
-  for(const e of rows){if(e.archived||!await this.allowed(actor,e,'exams.read')||!await this.allowed(actor,e,'exams.submit'))continue;const teacher=await this.students.authorization.admin(actor)||e.classIds.every(cid=>cid!=='system');if(!teacher)continue;
-   if(!await this.students.authorization.admin(actor)){const taught=await this.students.authorization.teaching(actor);if(!e.classIds.every(cid=>taught.includes(cid)))continue;}
+  for(const e of rows){if(e.archived||!await this.allowed(actor,e,'exams.read')||!await this.allowed(actor,e,'exams.submit'))continue;if(!await this.uploadRole(actor,e.classIds))continue;
    try{const c=await this.native(actor,e);if(c.rule==='oi')return true;}catch{}
   }return false;
  }

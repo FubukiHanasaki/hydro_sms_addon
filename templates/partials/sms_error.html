@@ -1,0 +1,65 @@
+{# The system error page must work even when Hydro's theme or scripts fail. #}
+<style>
+  .sms-error {
+    --accent: #1766ac; --surface: #fff; --edge: #dbe3ec; --tint: #eaf4ff;
+    box-sizing: border-box; width: min(100%, 560px); margin: clamp(24px, 8vh, 88px) auto;
+    padding: clamp(24px, 5vw, 44px); border-radius: 16px; border: 1px solid var(--edge);
+    background: var(--surface); box-shadow: 0 8px 30px #1935520b; overflow-wrap: anywhere;
+  }
+  .theme--dark .sms-error {
+    --accent: #8ccaff; --surface: #202933; --edge: #435260; --tint: #263f57;
+  }
+  .sms-error__icon { display: block; padding: 13px; box-sizing: content-box; color: var(--accent); background: var(--tint); border-radius: 16px }
+  .sms-error h1 { color: inherit; font-size: clamp(22px, 4vw, 26px); font-weight: 650; margin: 22px 0 10px; line-height: 1.45 }
+  .sms-error p { color: inherit; font-size: 16px; line-height: 1.8; margin: 0; opacity: .86 }
+  .sms-error__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px }
+  .sms-error .sms-error__action {
+    display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px;
+    padding: 10px 18px; border: 1px solid var(--edge); border-radius: 8px; background: transparent;
+    color: inherit; font: inherit; font-size: 15px; line-height: 1.4; cursor: pointer; text-decoration: none;
+  }
+  .sms-error .sms-error__action:first-child { background: var(--accent); color: var(--surface); border-color: transparent; font-weight: 600 }
+  .sms-error .sms-error__action:hover { border-color: var(--accent); filter: brightness(.94) }
+  .sms-error .sms-error__action:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+  .sms-error .sms-error__action[hidden] { display: none }
+  @media (max-width: 520px) {
+    .sms-error { width: calc(100% - 24px); margin: 24px auto }
+    .sms-error .sms-error__action { flex: 1 0 100% }
+  }
+</style>
+<main class="sms-error" aria-labelledby="sms-error-heading">
+  <svg class="sms-error__icon" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    {% if status == 404 %}
+      <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7.5 10h5"/>
+    {% elif status >= 500 %}
+      <path d="M5 18a4.5 4.5 0 0 1 .5-8.8A7 7 0 0 1 19 8a5 5 0 0 1 0 10M12 11v5m0 4h.01"/>
+    {% else %}
+      <circle cx="12" cy="12" r="9.5"/><path d="M12 7v6m0 4h.01"/>
+    {% endif %}
+  </svg>
+  <h1 id="sms-error-heading">{{ heading }}</h1>
+  <p>{{ advice }}</p>
+  <div class="sms-error__actions">
+    {% if notice.action %}
+      <a class="sms-error__action" href="{{ notice.action.url }}">{{ notice.action.label }}</a>
+    {% elif retry %}
+      <button class="sms-error__action" type="button" id="sms-error-retry" hidden>重新加载</button>
+    {% endif %}
+    <a class="sms-error__action" href="/">返回首页</a>
+    <button class="sms-error__action" type="button" id="sms-error-back" hidden>返回上一页</button>
+  </div>
+</main>
+<script>
+  (function () {
+    var retry = document.getElementById('sms-error-retry');
+    if (retry) {
+      retry.hidden = false;
+      retry.onclick = function () { location.reload(); };
+    }
+    if (history.length > 1 && document.referrer.indexOf(location.origin + '/') === 0) {
+      var back = document.getElementById('sms-error-back');
+      back.hidden = false;
+      back.onclick = function () { history.back(); };
+    }
+  })();
+</script>

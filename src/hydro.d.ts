@@ -5,20 +5,24 @@
 import type { Db } from 'mongodb';
 export interface Context {
   db: { db: Db };
-  server: { addLayer(name: string, layer: (context: any, next: () => Promise<void>) => Promise<void>): void };
+  server: { addServerLayer(name: string, layer: (context: any, next: () => Promise<void>) => Promise<void>): void; addLayer(name: string, layer: (context: any, next: () => Promise<void>) => Promise<void>): void };
   Route(name: string, path: string, handler: typeof Handler): void;
   injectUI(node: string, name: string, args: Record<string, unknown>, privilege: number | ((handler: Handler) => boolean)): void;
   i18n: { load(language: string, entries: Record<string, string>): void };
   on(event: 'contest/list', callback: (filter: Record<string, any>, handler: Handler) => Promise<void>): void;
+  on(event: 'handler/error', callback: (handler: Handler, error: Error) => Promise<void>): void;
   on(event: string, callback: (handler: Handler) => Promise<void | string>): void;
   effect(callback: () => (() => void)): void;
 }
 export class Handler {
   args: Record<string, any>;
   domain: { _id: string };
-  user: { _id: number; hasPriv(privilege: number): boolean };
-  request: { files?: Record<string, any> };
+  user: { _id: number; scope?: bigint; hasPriv(privilege: number): boolean };
+  request: { files?: Record<string, any>; path?: string; json?: boolean; websocket?: boolean };
   context: {
+    pendingError?: Error;
+    cookies: { get(name: string): string | undefined };
+    originalPath?: string;
     method: string;
     params: Record<string, string>;
     query: Record<string, string | string[] | undefined>;
@@ -52,19 +56,35 @@ export const UserModel: {
 };
 export const TokenModel: { TYPE_SESSION: number; get(id: string, type: number): Promise<any>; delByUid(uid: number): Promise<unknown> };
 export const Types: { Username: [(value: string) => string, (value: string) => boolean] };
-export class ForbiddenError extends Error {}
-export class ValidationError extends Error {}
+export class UserFacingError extends Error { code: number; params: unknown[] }
+export class ForbiddenError extends UserFacingError {}
+export class ValidationError extends ForbiddenError {}
 
 export const DomainModel: {
+  getDomainUser(id:string,user:{_id:number;priv:number}): Promise<{perm?:bigint}>;
   get(id: string): Promise<any>;
   add(id: string, owner: number, name: string, bulletin: string): Promise<unknown>;
   edit(id: string, data: { name: string; bulletin: string }): Promise<unknown>;
   setJoin(id: string, uid: number, join: boolean): Promise<unknown>;
 };
 
-export const ContestModel: { del(domainId:string,id:import('mongodb').ObjectId):Promise<void>; getMulti(domainId: string, query: any): import('mongodb').FindCursor<any>; getListStatus(domainId: string, uid: number, ids: import('mongodb').ObjectId[]): Promise<Record<string, any>>; get(domainId: string, id: import('mongodb').ObjectId): Promise<any>; getStatus(domainId: string, id: import('mongodb').ObjectId, uid: number): Promise<any>; getMultiStatus(domainId: string, query: any): any; RULES: Record<string, any>; canShowRecord: any; canShowSelfRecord: any; applyProjection: any; };
-export const ProblemModel: { get(domainId: string, pid: number): Promise<any> };
-export const PERM: { PERM_READ_RECORD_CODE: bigint; PERM_READ_RECORD_CODE_ACCEPT: bigint; PERM_VIEW: bigint; PERM_VIEW_RANKING: bigint; PERM_VIEW_CONTEST: bigint; PERM_VIEW_HIDDEN_CONTEST: bigint; PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: bigint; PERM_CREATE_CONTEST: bigint; PERM_EDIT_CONTEST: bigint; PERM_EDIT_CONTEST_SELF: bigint; PERM_CREATE_PROBLEM: bigint; PERM_EDIT_PROBLEM: bigint; PERM_EDIT_PROBLEM_SELF: bigint; PERM_REJUDGE_PROBLEM: bigint; PERM_REJUDGE: bigint; PERM_VIEW_PROBLEM: bigint; PERM_VIEW_PROBLEM_HIDDEN: bigint };
+export const SettingModel: { langs: Record<string, any> };
+export const SystemModel: { get(key: string): any };
+export const STATUS: { STATUS_WAITING: number; STATUS_WRONG_ANSWER: number };
+export const ContestModel: {
+  add(domain:string,title:string,content:string,owner:number,rule:string,begin:Date,end:Date,pids:number[],rated:boolean):Promise<import("mongodb").ObjectId>;
+  setStatus(domainId: string, id: import('mongodb').ObjectId, uid: number, payload: Record<string, unknown>): Promise<unknown>;
+  updateStatus(domainId: string, id: import('mongodb').ObjectId, uid: number, rid: import('mongodb').ObjectId, pid: number, payload: Record<string, unknown>): Promise<unknown>;
+  attend(domainId:string,id:import('mongodb').ObjectId,uid:number,payload?:any):Promise<any>; getTeamVid(domainId:string,id:import('mongodb').ObjectId,uid:number):Promise<number|null>; del(domainId:string,id:import('mongodb').ObjectId):Promise<void>; getMulti(domainId: string, query: any): import('mongodb').FindCursor<any>; getListStatus(domainId: string, uid: number, ids: import('mongodb').ObjectId[]): Promise<Record<string, any>>; get(domainId: string, id: import('mongodb').ObjectId): Promise<any>; getStatus(domainId: string, id: import('mongodb').ObjectId, uid: number): Promise<any>; getMultiStatus(domainId: string, query: any): any; RULES: Record<string, any>; canShowScoreboard: any; canShowRecord: any; canShowSelfRecord: any; applyProjection: any; };
+export const ProblemModel: { add(domain:string,pid:string,title:string,content:string,owner:number,tags:string[],meta:{hidden:boolean}):Promise<number>; edit(domain:string,pid:number,changes:Record<string,unknown>):Promise<any>; get(domainId: string, pid: number): Promise<any> };
+export const PERM: {
+  PERM_ATTEND_CONTEST: bigint; PERM_READ_RECORD_CODE: bigint; PERM_READ_RECORD_CODE_ACCEPT: bigint; PERM_VIEW: bigint;
+  PERM_VIEW_RECORD: bigint; PERM_VIEW_RANKING: bigint; PERM_VIEW_CONTEST: bigint; PERM_VIEW_HIDDEN_CONTEST: bigint; PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD: bigint;
+  PERM_CREATE_CONTEST: bigint; PERM_EDIT_CONTEST: bigint; PERM_EDIT_CONTEST_SELF: bigint; PERM_CREATE_PROBLEM: bigint;
+  PERM_EDIT_PROBLEM: bigint; PERM_EDIT_PROBLEM_SELF: bigint; PERM_REJUDGE_PROBLEM: bigint; PERM_REJUDGE: bigint;
+  PERM_VIEW_PROBLEM: bigint; PERM_VIEW_PROBLEM_HIDDEN: bigint; PERM_SUBMIT_PROBLEM: bigint; PERM_VIEW_PROBLEM_SOLUTION: bigint;
+  PERM_VIEW_CONTEST_SCOREBOARD: bigint; PERM_VIEW_HOMEWORK: bigint; PERM_ATTEND_HOMEWORK: bigint;
+};
 export const RecordModel: any;
 export const DiscussionModel: any;
 export const StorageModel: import('./domain-materials').MaterialStorage;

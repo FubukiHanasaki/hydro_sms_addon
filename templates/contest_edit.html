@@ -1,6 +1,8 @@
 {# Hydro UI 4.58.5 editor: retain native field names, form macros and page controller. #}
 {% extends "layout/basic.html" %}
 {% block content %}
+<link rel="stylesheet" href="/sms-addon/controls.css?v=ui-20261212-r1">
+<script defer src="/sms-addon/confirm.js?v=ui-20261212-r1"></script>
 <link rel="stylesheet" href="/sms-addon/exam-delete.css?v=20261206">
 <link rel="stylesheet" href="/sms-addon/contest-editor.css?v=compact-20261129">
 <div class="row" id="contest-editor">
@@ -67,6 +69,7 @@
             <div class="medium-4 columns form__item"><label>比赛显示<select class="select" name="smsVisibility"><option value="visible"{% if smsEditor.visibility == 'visible' %} selected{% endif %}>正常显示</option><option value="hidden"{% if smsEditor.visibility == 'hidden' %} selected{% endif %}>保持隐藏</option><option value="until"{% if smsEditor.visibility == 'until' %} selected{% endif %}>指定时间前隐藏</option></select></label></div>
             <div class="medium-8 columns form__item" id="sms-visible-at"><label>公开时间（北京时间）<input class="textbox" type="datetime-local" name="smsVisibleAt" value="{{ smsEditor.visibleAt }}"></label></div>
           </div>
+          <div class="row"><div class="medium-12 columns form__item"><label class="checkbox"><input type="checkbox" name="smsDefaultAttend" value="true" data-was-hidden="{{ 'true' if smsEditor.hidden else 'false' }}"{% if smsEditor.exam.defaultAttend %} checked{% endif %}> 公开后让子域成员默认参赛</label></div></div>
           {% endif %}
           <div class="row contest-editor-options">
             {{ form.form_checkbox({columns:6,label:'题目显示',name:'autoHide',placeholder:'比赛期间隐藏题库原题',value:handler.user.hasPerm(perm.PERM_EDIT_PROBLEM) and tdoc.autoHide|default(true),disabled:not handler.user.hasPerm(perm.PERM_EDIT_PROBLEM),row:false}) }}
@@ -95,4 +98,6 @@
 </div>
 <script defer src="/sms-addon/exam-delete.js?v=20261206"></script>
 <script defer src="/sms-addon/contest-editor.js?v=unified-20261129"></script>
+<script defer src="/sms-addon/exam-default-attendance.js?v=ui-20261212-r1"></script>
+{% if smsOfflineSettings %}{% include "partials/offline_settings.html" %}{% endif %}
 {% endblock %}

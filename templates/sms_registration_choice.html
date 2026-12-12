@@ -1,5 +1,8 @@
 {% extends "layout/basic.html" %}
 {% block content %}
+{% if handler.user.hasPriv(PRIV.PRIV_USER_PROFILE) %}
+<link rel="stylesheet" href="/sms-addon/registration.css?v=ui-20261212">
+{% endif %}
 <section class="section visible sms-register-page">
   <header class="section__header"><h1 class="section__title">请选择注册方式</h1></header>
   <div class="section__body">{% include "partials/sms_registration_choices.html" %}</div>

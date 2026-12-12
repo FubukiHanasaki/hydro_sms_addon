@@ -24,12 +24,14 @@ export class OrganizationService {
   constructor(private db: Db, private students: StudentService, private host: DomainGateway) {}
   get classes() { return this.db.collection<ClassDoc>('sms_classes'); }
   get domains() { return this.db.collection<DomainDoc>('domain'); }
+  private get pins() { return this.db.collection<{ uid: number; domainId: string; createdAt: Date }>('sms_organization_pins'); }
   async init() {
     // Refuse ambiguous legacy relationships rather than silently choosing a class.
     const duplicate = await this.classes.aggregate([{ $group: { _id: '$domainId', n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }, { $limit: 1 }]).next();
     if (duplicate) throw new Error(`班级与子域需要一对一关联，请先核对重复子域：${duplicate._id}`);
     await this.classes.createIndex({ domainId: 1 }, { unique: true });
     await this.classes.createIndex({ teacherUids: 1 });
+    await this.pins.createIndex({ uid: 1, domainId: 1 }, { unique: true });
     await this.ensureMainMembers();
   }
   async ensureMainMembers(uid?: number) {
@@ -84,11 +86,33 @@ export class OrganizationService {
     if (selected && !classes.some(c => c._id === selected)) throw new SmsError(403, '无权查看该班级排行榜');
     return { domainId: selected || currentDomain, selected, classes, label: currentDomain === 'system' ? '全部班级' : '当前班级' };
   }
-  async classList(uid: number, query: unknown, domainValue: unknown, statusValue: unknown, pageValue: unknown) {
+  // The two tabs share the same domain identity. Hydro's navigation stars are independent.
+  async pinnedDomains(uid: number) {
+    const rows = await this.pins.find({ uid }, { projection: { domainId: 1 } }).sort({ createdAt: 1, _id: 1 }).toArray();
+    return rows.map(row => row.domainId);
+  }
+  async setPin(uid: number, id: string, value: unknown) {
+    const input = object(value);
+    this.fields(input, ['pinned']);
+    if (typeof input.pinned !== 'boolean') throw new SmsError(400, '置顶状态无效');
+    const domainId = (await this.canonicalDomain(id))._id;
+    // “我的子域” shows joined domains even without class management permissions.
+    if (!await this.joined(domainId, uid)) {
+      const allowed = await this.allowedDomains(uid);
+      if (allowed && !allowed.includes(domainId)) throw new SmsError(403, '无权查看该班级或子域');
+    }
+    if (input.pinned) {
+      await this.pins.updateOne({ uid, domainId }, { $setOnInsert: { createdAt: new Date() } }, { upsert: true });
+    } else {
+      await this.pins.deleteOne({ uid, domainId });
+    }
+    return { domainId, pinned: input.pinned };
+  }
+  async classList(uid: number, query: unknown, domainValue: unknown, statusValue: unknown, pageValue: unknown, personalOrder = true) {
     const q = text(query ?? '', 80, '搜索词'); const domainId = text(domainValue ?? '', 64, '子域');
     const status = text(statusValue ?? '', 10, '状态'); const page = this.page(pageValue);
     if (status && !['active', 'archived'].includes(status)) throw new SmsError(400, '状态无效');
-    const allowed = await this.allowedDomains(uid); const me = await this.students.me(uid);
+    const [allowed, pins] = await Promise.all([this.allowedDomains(uid), personalOrder ? this.pinnedDomains(uid) : []]);
     const conditions: Record<string, unknown>[] = [];
     if (allowed) conditions.push({ _id: { $in: allowed } });
     if (domainId) conditions.push({ _id: domainId });
@@ -98,12 +122,16 @@ export class OrganizationService {
       { $lookup: { from: 'sms_classes', localField: '_id', foreignField: 'domainId', as: 'metadata' } },
       { $set: { status: { $ifNull: [{ $first: '$metadata.status' }, 'active'] } } },
       ...status ? [{ $match: { status } }] : [],
-      { $facet: { count: [{ $count: 'total' }], rows: [{ $sort: { _id: 1 } }, { $skip: (page - 1) * 20 }, { $limit: 20 }, { $project: { _id: 1, name: 1, status: 1, metadata: 1 } }] } },
+      { $facet: { count: [{ $count: 'total' }], rows: [
+        { $set: { pinRank: pins.length ? { $indexOfArray: [{ $literal: pins }, '$_id'] } : -1 } },
+        { $sort: { pinRank: -1, _id: 1 } }, { $skip: (page - 1) * 20 }, { $limit: 20 },
+        { $project: { _id: 1, name: 1, status: 1, metadata: 1, pinRank: 1 } },
+      ] } },
     ]).toArray();
     const classes = await Promise.all((result?.rows ?? []).map(async (row: Document) => {
       const meta = row.metadata[0] as ClassDoc | undefined;
       const staff = (await this.access(uid,row as DomainDoc,meta??null)).staff;
-      return { _id: row._id, domainId: row._id, name: row.name || row._id, type: meta?.type || '', academicYear: meta?.academicYear || '', status: row.status, canEdit:await this.students.authorization.can(uid,'classes.update',[row._id]), version: meta?.version ?? 0, ...(staff ? { memberCount: await this.db.collection('domain.user').countDocuments({ domainId: row._id, uid: { $gt: 0 }, join: true }) } : {}) };
+      return { _id: row._id, domainId: row._id, pinned: row.pinRank >= 0, name: row.name || row._id, type: meta?.type || '', academicYear: meta?.academicYear || '', status: row.status, canEdit:await this.students.authorization.can(uid,'classes.update',[row._id]), version: meta?.version ?? 0, ...(staff ? { memberCount: await this.db.collection('domain.user').countDocuments({ domainId: row._id, uid: { $gt: 0 }, join: true }) } : {}) };
     }));
     return { total: result?.count[0]?.total ?? 0, page, classes };
   }

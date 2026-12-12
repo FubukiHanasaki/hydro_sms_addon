@@ -1,0 +1,8 @@
+{% extends "layout/basic.html" %}
+{% block content %}
+  {% set notice = handler.smsErrorPage %}
+  {% set status = error.code or 400 %}
+  {% set heading = notice.title or "这次操作未能完成" %}
+  {% set advice = notice.advice or "请从首页重新进入。如果问题仍然存在，请把操作步骤和发生时间告诉老师。" %}
+  {% include "partials/sms_error.html" %}
+{% endblock %}

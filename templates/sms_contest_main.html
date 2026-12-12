@@ -1,6 +1,31 @@
 {# Native contest list with SMS visibility status. #}
 {% extends "layout/basic.html" %}
 {% import "components/contest.html" as contest with context %}
+{% set loggedIn = handler.user.hasPriv(PRIV.PRIV_USER_PROFILE) %}
+{% set canRegister = not loggedIn or handler.user.hasPerm(perm.PERM_ATTEND_CONTEST) %}
+{% set registrationLabel = '去报名' if loggedIn else '登录后报名' %}
+{% macro render_registration(tdoc, featured) %}
+  {% set detail = url('contest_detail', tid=tdoc.docId) %}
+  {% if canRegister and not tdoc.smsHidden and not tsdict[tdoc.docId].attend and not model.contest.isDone(tdoc) %}
+    {% set target = detail if loggedIn else url('user_login', query={redirect: detail}) %}
+    {% if featured %}
+      <a href="{{ target }}" class="detail-button sms-register-featured" aria-label="{{ registrationLabel }}，{{ tdoc.title }}">{{ registrationLabel }}</a>
+    {% else %}
+      <div class="media__right middle sms-register-cell">
+        <a href="{{ target }}" class="rounded primary button sms-register-button" aria-label="{{ registrationLabel }}，{{ tdoc.title }}">{{ registrationLabel }}</a>
+      </div>
+    {% endif %}
+  {% elif featured %}
+    <a href="{{ detail }}" class="detail-button">{{ _('View Details') }}</a>
+    <div class="typo text-center">
+      {% if tsdict[tdoc.docId].attend %}
+        <p><span class="icon icon-check"></span> {{ '已获参赛资格' if tdoc.smsDefaultAttendance and not tsdict[tdoc.docId].journal|length else _('Attended') }}</p>
+      {% else %}
+        <p><span class="icon icon-schedule"></span> {{ _('Not Attended') }}</p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endmacro %}
 {% macro render_important_contest(view, title, tdoc) %}
 <div class="section immersive--content section--contest {{ view }}{% if tdoc.smsHidden %} sms-contest-card-hidden{% endif %}">
   <div class="media">
@@ -32,14 +57,7 @@
     </div>
     <div class="media__right middle">
       <div class="section__body">
-        <a href="{{ url('contest_detail', tid=tdoc.docId) }}" class="detail-button">{{ _('View Details') }}</a>
-        <div class="typo text-center">
-          {% if tsdict[tdoc.docId].attend %}
-            <p><span class="icon icon-check"></span> {{ _('Attended') }}</p>
-          {% else %}
-            <p><span class="icon icon-schedule"></span> {{ _('Not Attended') }}</p>
-          {% endif %}
-        </div>
+        {{ render_registration(tdoc, true) }}
       </div>
     </div>
   </div>
@@ -47,6 +65,7 @@
 {% endmacro %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/contest-visibility.css?v=20261122">
+<link rel="stylesheet" href="/sms-addon/contest-registration.css?v=center-20261212">
 <div class="row">
   <div class="medium-9 columns">
   {%- for tdoc in tdocs -%}
@@ -59,7 +78,7 @@
     <div class="section">
       <div class="section__header">
         <h1 class="section__title">{{ _('All Contests') if not rule else _('All {0} Contests').format(_(model.contest.RULES[rule].TEXT)) }}</h1>
-        <div class="section__tools">
+        <div class="section__tools sms-contest-filters">
           <form method="get" name="filter-form">
             <input type="text" class="inline compact textbox" name="q" value="{{ q }}" placeholder="{{ _('Search contests...') }}">
             <select class="inline compact select" name="group">
@@ -117,11 +136,12 @@
                   </li>
                 {% if tsdict[tdoc.docId].attend %}
                   <li class="contest__info-attended">
-                    <span class="icon icon-check"></span> {{ _('Attended') }}
+                    <span class="icon icon-check"></span> {{ '已获参赛资格' if tdoc.smsDefaultAttendance and not tsdict[tdoc.docId].journal|length else _('Attended') }}
                   </li>
                 {% endif %}
                 </ul>
               </div>
+              {{ render_registration(tdoc, false) }}
             </div>
           </li>
         {%- endfor -%}

@@ -17,7 +17,10 @@
  function saved(d){baselines.set(d,snapshot(d));}
  function guard(d){if(guarded.has(d))return;guarded.add(d);const close=d.close.bind(d),show=d.showModal.bind(d);
   d.showModal=(...args)=>{if(authorityInvalidated||!app.isConnected)return;const result=show(...args);queueMicrotask(()=>saved(d));return result;};
-  d.close=(...args)=>{if(dirty(d)&&!confirm('有未保存的修改，确认放弃？'))return;close(...args);};
+  d.close=async(...args)=>{
+   if(dirty(d)&&!await SmsConfirm('有未保存的修改，确认放弃？','放弃修改','继续编辑'))return;
+   if(d.open)close(...args);
+  };
   d.addEventListener('cancel',e=>{e.preventDefault();d.close();});d.addEventListener('close',()=>baselines.delete(d));if(d.open)saved(d);
  }
  function allowNavigation(){const dirtyDialogs=[...guarded].filter(dirty);if(dirtyDialogs.length&&!confirm('有未保存的修改，确认放弃并切换页面？'))return false;for(const d of guarded){saved(d);if(d.open)d.close();}return true;}
@@ -33,9 +36,34 @@
   // to discard it; no drafts containing student data enter localStorage.
   if([...guarded].some(dirty)&&!confirm('访问权限已变化，需要刷新页面；确认放弃未保存的修改？')){
    app.hidden=true;app.inert=true;closePrivateDialogs();
-   const box=document.createElement('div');box.className='section section__body';box.setAttribute('role','alert');box.append(document.createTextNode('访问权限已变化。'));const button=document.createElement('button');button.className='rounded button';button.textContent='刷新页面';button.onclick=()=>{if(confirm('刷新会放弃未保存的修改，确认继续？')){navigating=true;location.reload();}};box.append(button);app.before(box);return;
+   const box=document.createElement('div');box.className='section section__body';box.setAttribute('role','alert');box.append(document.createTextNode('访问权限已变化。'));const button=document.createElement('button');button.className='rounded button';button.textContent='刷新页面';button.onclick=async()=>{if(await SmsConfirm('刷新会放弃未保存的修改，确认继续？')){navigating=true;location.reload();}};box.append(button);app.before(box);return;
   }
   navigating=true;app.hidden=true;closePrivateDialogs();location.reload();
  }
- globalThis.SmsUI={list,saved,guard,allowNavigation,navigate,authorityChanged};
+ function replaceTab(tab) {
+  const url = new URL(location.href);
+  url.hash = tab;
+  history.replaceState(null, '', url);
+  acceptedURL = location.href;
+ }
+ function activationSummary(count, open) {
+  const status = open === true ? '激活入口已开放' : open === false ? '激活入口暂不可用，学生暂时无法登录' : '请确认激活入口可用';
+  return `将有 ${count} 个新账号待激活。${status}。`;
+ }
+ function batchFeedback(target,job) {
+  target.setAttribute('role','alert');
+  if(job.status==='preview'||job.status==='completed')return;
+  const failed=job.items.filter(item=>item.error&&!item.done);
+  if(!failed.length)return;
+  const first=failed[0];
+  const where=first.row?`第 ${first.row} 行`:first.name||`UID ${first.uid}`;
+  target.textContent=`${failed.length} 条记录处理失败，请先核对${where}的错误信息。处理后可从本批次继续，无需重新提交整批数据。`;
+ }
+ function addIcon(button) {
+  const icon = document.createElement('span');
+  icon.className = 'icon icon-add';
+  icon.setAttribute('aria-hidden','true');
+  button.replaceChildren(icon, button.textContent.slice(1));
+ }
+ globalThis.SmsUI={batchFeedback,addIcon,replaceTab,activationSummary,list,saved,guard,allowNavigation,navigate,authorityChanged};
 })();

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Db } from 'mongodb';
 import { StudentService } from './service';
 import { OrganizationService } from './organization';
+import { revokeGrants } from './mcp/lifecycle';
 import { SmsError } from './types';
 import { object, positiveInt, text } from './validation';
 interface Teacher {
@@ -45,6 +46,7 @@ export class TeacherService {
    if(resetAccess)await this.students.authorization.requireAdmin(actor);
    const row:Teacher={_id:key,hydroUid:uid,basic:data,sensitive:contacts,internalNote,version:(old?.version??0)+1,createdAt:old?.createdAt??new Date(),updatedAt:new Date(),updatedBy:actor,requestHash:fingerprint(b)};
    const revoke=async()=>{
+    await revokeGrants(this.db,uid,'教师任职状态变更');
     await this.db.collection('sms_classes').updateMany({teacherUids:uid},{$pull:{teacherUids:uid} as any,$inc:{version:1},$set:{updatedAt:new Date(),updatedBy:actor,[`memberKinds.${uid}`]:'member'}});
     // A single revision revokes bindings and grants together. Concurrent admin
     // updates cannot restore a grant read before this lifecycle transition.

@@ -1,0 +1,39 @@
+/* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
+dialog.sms-confirm.section {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  transform: none;
+  opacity: 1;
+}
+dialog.sms-confirm:not([open]) { display: none; }
+.sms-confirm::backdrop { background: rgba(0,0,0,.5); }
+.sms-confirm .section__body { line-height: 1.7; overflow-wrap: anywhere; }
+.sms-confirm .section__footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+.sms-confirm .section__footer .button { margin: 0; }
+
+/* Hydro's rounded silhouette and typeface, with readable small button labels. */
+:is(#sms-app,.sms-confirm,.sms-activation,#sms-activation-admin,.activation-admin-dialog) .button.rounded {
+  border-radius: 999px;
+  box-sizing: border-box;
+  font-size: 14px;
+}
+:is(#sms-app,.sms-confirm,.sms-activation,#sms-activation-admin,.activation-admin-dialog) .button.rounded.primary:not(:disabled) {
+  background-color: #2874b1;
+  color: #fff;
+}
+:is(#sms-app,.sms-confirm,.sms-activation,#sms-activation-admin,.activation-admin-dialog) .button.rounded.primary:is(:hover,:focus-visible):not(:disabled) {
+  background-color: #205f94;
+}
+@media (max-width: 767px) {
+  :is(#sms-app,.sms-confirm,.sms-activation,#sms-activation-admin,.activation-admin-dialog) .rounded.button {
+    min-height: 36px;
+    padding-inline: 14px;
+  }
+}

@@ -17,20 +17,48 @@
     if (!response.ok || !Object.hasOwn(result, 'data')) throw new Error(result.message || '操作未完成，请刷新后确认'); return result.data;
   }
   function options(select, entries, current) { for (const [value, label] of entries) { const option = el('option', '', label); option.value = value; select.append(option); } select.value = current; }
+  function pinButton(id, name, pinned) {
+    const label = pinned ? '取消置顶' : '置顶';
+    const node = button(label, async () => {
+      await api(`${app.dataset.classes}/${encodeURIComponent(id)}/pin`, { pinned: !pinned });
+      const section = $('sms-organization-section');
+      if (section.hidden) return;
+      const classes = $('sms-org-domain-panel').hidden;
+      const sameList = node.isConnected && !node.closest('[role="tabpanel"]').hidden;
+      if (sameList && classes && !pinned) page = 1;
+      await organizationView(classes ? 'classes' : 'domains', true);
+      if (!sameList) return;
+      const target = [...section.querySelectorAll('.sms-pin')].find(b => b.dataset.id === id && b.offsetWidth);
+      if (!pinned) target?.closest('tr').scrollIntoView({ block: 'nearest' });
+      target?.focus({ preventScroll: true });
+    }, 'link sms-link sms-pin');
+    node.dataset.id = id;
+    node.title = pinned ? '取消个人置顶' : '仅在我的列表中置顶';
+    node.setAttribute('aria-label', `${label} ${name || id}`);
+    node.setAttribute('aria-pressed', String(pinned));
+    node.prepend($('sms-pin-icon').content.cloneNode(true));
+    return node;
+  }
   let domainRequest = 0;
-  async function organizationView(view) {
+  async function organizationView(view, refreshing = false) {
     const mine = view === 'domains';
     $('sms-org-class-panel').hidden = mine; $('sms-org-domain-panel').hidden = !mine; $('sms-org-class-tools').hidden = mine;
     for (const key of ['classes', 'domains']) { const tab = $(`sms-org-tab-${key}`); const active = key === view; tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; }
     if (!mine) { domainRequest++; return loadClasses(); }
-    const current = ++domainRequest; const root = $('sms-org-domain-panel'); root.replaceChildren(el('p', 'sms-empty', '加载中…'));
+    const current = ++domainRequest; const root = $('sms-org-domain-panel'); if (!refreshing) root.replaceChildren(el('p', 'sms-empty', '加载中…'));
     const url = new URL(app.dataset.homeDomains, location.origin); url.searchParams.set('sms_domains', '1');
     try {
       const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/html' } });
       if(response.status===403)globalThis.SmsRefreshIdentity?.();if (!response.ok) throw new Error('无法读取我的子域，请确认登录状态');
       const parsed = new DOMParser().parseFromString(await response.text(), 'text/html'); const list = parsed.getElementById('sms-native-domain-list');
       if (!list) throw new Error('服务响应异常，请刷新后重试');
-      if (current === domainRequest) root.replaceChildren(document.importNode(list, true));
+      if (current !== domainRequest) return;
+      const table = document.importNode(list, true);
+      for (const actions of table.querySelectorAll('[data-domain-id]')) {
+        const { domainId, domainName, pinned } = actions.dataset;
+        actions.append(pinButton(domainId, domainName, pinned === 'true'));
+      }
+      root.replaceChildren(table);
     } catch (e) { if (current === domainRequest) { root.replaceChildren(); error(e); } }
   }
   for (const view of ['classes', 'domains']) {
@@ -61,7 +89,12 @@
       const actions = el('td'); const group = el('div', 'sms-org-actions'); const managed = ['classes.update','classes.bulletin','classes.members'].some(code => me.scopes[code] === null || me.scopes[code].includes(c.domainId)); const canBulletin = me.scopes['classes.bulletin'] === null || me.scopes['classes.bulletin']?.includes(c.domainId);
       const manageLink = (label, tab) => { const link = el('a', 'link sms-link', label); link.href = `/d/${encodeURIComponent(c.domainId)}/sms/domain#${tab}`; return link; };
       group.append(button('详情', () => app.dispatchEvent(new CustomEvent('sms:class-detail', { detail: { id: c._id } })), 'link sms-link'), c.canEdit || canBulletin ? manageLink(c.canEdit ? '编辑资料' : '编辑公告', 'profile') : button('查看资料', () => openClass(c._id), 'link sms-link'), managed ? manageLink('成员', 'members') : button('成员', () => members(c._id), 'link sms-link'));
-      const link = el('a', 'link sms-link', '进入子域 ↗'); link.href = `/d/${encodeURIComponent(c.domainId)}/`; group.append(link); actions.append(group); row.append(actions); rows.append(row);
+      const link = el('a', 'link sms-link', '进入子域 ↗'); link.href = `/d/${encodeURIComponent(c.domainId)}/`; link.textContent = c.name + ' ↗';
+      link.title = '进入子域';
+      name.firstChild.replaceChildren(link);
+      group.lastElementChild.textContent = managed ? '成员管理' : '查看成员';
+      group.append(pinButton(c.domainId, c.name, c.pinned));
+      actions.append(group); row.append(actions); rows.append(row);
     }
     if (!result.total) { const row = el('tr'); const cell = el('td', 'help-text', '暂无符合条件的班级与子域'); cell.colSpan = 5; row.append(cell); rows.append(row); }
     $('sms-class-summary').textContent = `共 ${result.total} 个班级与子域`;

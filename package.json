@@ -1,7 +1,7 @@
 {
   "name": "hydro-sms-addon",
   "version": "0.3.0",
-  "description": "Hydro 原生学生信息管理插件，独立业务授权与隐私控制",
+  "description": "Hydro 学生与教务管理、模拟赛和 OI 离线评测",
   "author": "FubukiHanasaki",
   "license": "AGPL-3.0-or-later",
   "main": "index.ts",
@@ -22,6 +22,7 @@
     "hydrooj": "^5.0.7"
   },
   "dependencies": {
+    "@zip.js/zip.js": "2.24.0",
     "csv-parse": "7.0.3",
     "mongodb": "^7.0.0",
     "pinyin-pro": "3.29.5",

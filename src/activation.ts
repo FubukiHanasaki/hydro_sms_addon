@@ -44,9 +44,30 @@ export class ActivationService {
  }
  async nameGuard(name:string,uid?:number){if(/^retired_/i.test(name)){const u=uid?await this.pool.findOne({_id:uid,status:{$in:['pending','retired']}}):null;if(!u)throw new SmsError(409,'此用户名前缀由系统保留');}
   const r=await this.db.collection('sms_activation_names').findOne({name:name.trim().toLowerCase()});if(r&&r.uid!==uid)throw new SmsError(409,'用户名正在激活，请使用其他用户名');}
- async admin(actor:number){await this.students.requireAdmin(actor);const rows=await this.pool.find({}).sort({_id:1}).limit(1001).toArray();
-  const ids=rows.map(r=>r._id),profiles=await this.students.students.find({hydroUid:{$in:ids}}).toArray(),users=await this.db.collection<any>('user').find({_id:{$in:ids}},{projection:{uname:1}}).toArray();
-  return {enabled:await this.enabled(),ready:await this.phone.ready(),rows:rows.slice(0,1000).map(r=>({uid:r._id,studentName:profiles.find(s=>s.hydroUid===r._id)?.basic.name??r.studentName??'',username:users.find(u=>u._id===r._id)?.uname??'',status:r.status,targetUid:r.targetUid??null})),jobs:await this.jobs.find({state:{$ne:'complete'}},{projection:{_id:1,from:1,to:1,state:1,error:1,passwordReady:1}}).limit(20).toArray()};
+ async admin(actor:number,query:Record<string,unknown>={}){
+  await this.students.requireAdmin(actor);
+  const q=text(query.q??'',80,'搜索内容'),status=text(query.status??'',16,'激活状态');
+  if(status&&!['pending','preparing','active','retired'].includes(status))throw new SmsError(400,'激活状态无效');
+  const page=positiveInt(Number(query.page??1),'页码'),jobPage=positiveInt(Number(query.jobPage??1),'任务页码');
+  const pageSize=20,jobPageSize=5;
+  const profileFields=[
+   {$lookup:{from:'sms_students',localField:'_id',foreignField:'hydroUid',pipeline:[{$project:{_id:0,'basic.name':1}}],as:'profile'}},
+   {$lookup:{from:'user',localField:'_id',foreignField:'_id',pipeline:[{$project:{_id:0,uname:1}}],as:'user'}},
+   {$project:{_id:0,uid:'$_id',status:1,targetUid:{$ifNull:['$targetUid',null]},
+    username:{$ifNull:[{$first:'$user.uname'},'']},studentName:{$ifNull:[{$first:'$profile.basic.name'},'$studentName','']}}},
+  ];
+  const match=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i');
+  const jobs={state:{$ne:'complete'}};
+  const [[result],jobTotal,enabled,ready]=await Promise.all([
+   this.pool.aggregate([
+    {$match:status?{status}:{}},{$sort:{_id:1}},
+    ...(q?[...profileFields,{$match:{$or:[{studentName:match},{username:match},...(/^\d+$/.test(q)?[{uid:Number(q)},{targetUid:Number(q)}]:[])]}}]:[]),
+    {$facet:{count:[{$count:'total'}],rows:[{$skip:(page-1)*pageSize},{$limit:pageSize},...(q?[]:profileFields)]}},
+   ]).toArray(),this.jobs.countDocuments(jobs),this.enabled(),this.phone.ready(),
+  ]);
+  const pendingJobs=await this.jobs.find(jobs,{projection:{_id:1,from:1,to:1,state:1,error:1,passwordReady:1}})
+   .sort({_id:1}).skip((jobPage-1)*jobPageSize).limit(jobPageSize).toArray();
+  return {enabled,ready,rows:result.rows,total:result.count[0]?.total??0,page,pageSize,jobs:pendingJobs,jobTotal,jobPage,jobPageSize};
  }
  async configure(actor:number,value:unknown){await this.students.requireAdmin(actor);const b=object(value);if(typeof b.enabled!=='boolean'||Object.keys(b).some(k=>k!=='enabled'))throw new SmsError(400,'激活配置无效');if(b.enabled&&!await this.phone.ready())throw new SmsError(503,'手机认证接口尚未就绪，暂不能接管注册入口');
   await this.db.collection('sms_activation_control').updateOne({_id:'global' as any},{$set:{enabled:b.enabled,updatedAt:new Date(),updatedBy:actor},$inc:{revision:1}});await this.students.audit(actor,'activation.configure','global',['enabled']);return {enabled:b.enabled};}
@@ -71,20 +92,29 @@ export class ActivationService {
  async lookup(session:string,value:unknown){
   if(!await this.enabled())throw new SmsError(404,'账号激活尚未开放');
   const name=text(value,80,'学生姓名').normalize('NFKC').trim();if(!name)throw new SmsError(400,'请输入学生姓名');
-  const pools=await this.pool.find({status:'pending'},{projection:{_id:1}}).toArray();
-  const unfinished=await this.jobs.find({state:{$ne:'complete'},from:{$in:pools.map(p=>p._id)}}).toArray();
-  const profiles=await this.students.students.find({$or:[{hydroUid:{$in:pools.map(p=>p._id)}},{_id:{$in:unfinished.map(j=>j.studentId)}}]}).toArray();
+  const pools=await this.pool.find({status:{$in:['pending','active','retired']}},{projection:{status:1,targetUid:1,studentId:1}}).toArray();
+  const pending=new Set(pools.filter(p=>p.status==='pending').map(p=>p._id));
+  // A phone takeover retires the pool UID. Only the current student binding can supply a login name.
+  const activated=new Map(pools.filter(p=>p.status!=='pending').map(p=>[p.status==='retired'?p.targetUid:p._id,p.studentId]));
+  const unfinished=await this.jobs.find({state:{$ne:'complete'},from:{$in:[...pending]}},{projection:{from:1,studentId:1}}).toArray();
+  const profiles=await this.students.students.find({$or:[{hydroUid:{$in:[...pending,...activated.keys()].filter(Number.isSafeInteger)}},{_id:{$in:unfinished.map(j=>j.studentId)}}]},{projection:{basic:1,hydroUid:1,version:1}}).toArray();
   const matches=profiles.filter(s=>s.basic.name.normalize('NFKC').trim()===name);
   if(matches.length>10)throw new SmsError(409,'同名学生较多，请联系教务确认档案');
-  const candidates=[];
+  const candidates=[],activeUsernames:string[]=[];
   for(const student of matches){
-   const job=unfinished.find(j=>j.studentId===student._id),pool=pools.find(p=>p._id===(job?.from??student.hydroUid));if(!pool)continue;
-   const id=randomUUID(),memberships=await this.db.collection('domain.user').find({uid:pool._id,join:true}).toArray();
+   const job=unfinished.find(j=>j.studentId===student._id),uid=job?.from??student.hydroUid;
+   if(!pending.has(uid)){
+    if(!activated.has(uid)||activated.get(uid)&&activated.get(uid)!==student._id||await this.blocked(uid))continue;
+    const user=await this.db.collection<any>('user').findOne({_id:uid},{projection:{uname:1,priv:1}});
+    if(user?.uname&&(user.priv&this.host.profilePrivilege))activeUsernames.push(user.uname);
+    continue;
+   }
+   const id=randomUUID(),memberships=await this.db.collection('domain.user').find({uid,join:true}).toArray();
    const domains=await this.db.collection<any>('domain').find({_id:{$in:memberships.map(m=>m.domainId).filter(d=>d!=='system')}}).toArray();
-   await this.challenges.insertOne({_id:id,session:sha(session),from:pool._id,selectedStudentId:student._id,selectedStudentVersion:student.version,state:'selected',expiresAt:new Date(Date.now()+900000)});
+   await this.challenges.insertOne({_id:id,session:sha(session),from:uid,selectedStudentId:student._id,selectedStudentVersion:student.version,state:'selected',expiresAt:new Date(Date.now()+900000)});
    candidates.push({selection:id,name:student.basic.name,grade:student.basic.grade??'',school:student.basic.school??'',basic:basicView(student.basic),classes:domains.map(d=>d.name||d._id)});
   }
-  return {candidates};
+  return {candidates,activeUsernames};
  }
  async send(session:string,value:unknown,selection?:unknown){
   if(!await this.enabled())throw new SmsError(404,'账号激活尚未开放');if(!await this.phone.ready())throw new SmsError(503,'手机认证服务暂不可用');
