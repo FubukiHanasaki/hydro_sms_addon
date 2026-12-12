@@ -116,8 +116,9 @@ export class ActivationService {
   }
   return {candidates,activeUsernames};
  }
- async send(session:string,value:unknown,selection?:unknown){
+ async send(session:string,value:unknown,selection:unknown){
   if(!await this.enabled())throw new SmsError(404,'账号激活尚未开放');if(!await this.phone.ready())throw new SmsError(503,'手机认证服务暂不可用');
+  if(typeof selection!=='string'||!selection.trim())throw new SmsError(400,'请先按姓名选择学生档案，再获取短信验证码');
   const selected=await this.challenge(session,selection,['selected']),phone=activationPhone(value),id=randomUUID();
   if(!await this.pool.findOne({_id:selected.from,status:'pending'}))throw new SmsError(409,'学生档案已被激活，请重新选择');
   await this.challenges.insertOne({_id:id,session:sha(session),phone,from:selected.from,selectedStudentId:selected.selectedStudentId,selectedStudentVersion:selected.selectedStudentVersion,state:'sending',attempts:0,expiresAt:new Date(Date.now()+900000)});
