@@ -50,7 +50,7 @@ async function rpc(c:any,registry:Registry,g:Grant){
     let output;
     if(p.name==='agent_status'){
       ensure(typeof args==='object'&&!Array.isArray(args)&&Object.keys(args).every(k=>k==='requestId'&&typeof args[k]==='string'&&args[k].length<=64),'请求格式错误');
-      const request=args.requestId?await registry.access.pending.findOne({_id:args.requestId,grant:g._id,actor:g.actor,expiresAt:{$gt:new Date()}},{projection:{state:1,result:1}}):null;
+      const request=args.requestId?await registry.access.pending.findOne({_id:args.requestId,grant:g._id,actor:g.actor,...g.revision?{revision:g.revision}:{$or:[{revision:0},{revision:{$exists:false}}]},expiresAt:{$gt:new Date()}},{projection:{state:1,result:1}}):null;
       await registry.access.log(g,p.name,'成功');
       output={actor:g.actor,agent:g.agent,domains:g.domains,modules:g.modules,write:g.write,expiresAt:g.expiresAt,
         ...(args.requestId?{state:request?.state||'expired_or_unknown',result:request?.result}:{})};
@@ -143,6 +143,7 @@ export async function installMcp(ctx:Context,access:Access,services:Services){
       ensure(b && typeof b.action==='string','请求格式错误');
       ensure(this.context.get('origin')===origin(),'请使用已配置的站点地址',403);
       if(b.action==='revoke'&&typeof b.id==='string')return access.revoke(actor,b.id);
+      if(b.action==='edit')return access.edit(actor,b);
       if(b.action==='create')return access.create(actor,b);
       ensure(typeof b.id==='string','请求 ID 无效');
       if(b.action==='allow'||b.action==='deny')return oauth.decide(actor,b.id,b,this.context.cookies.get(browserCookie()));

@@ -1,9 +1,10 @@
 // Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later.
 import { ObjectId } from 'mongodb';
-import { ContestModel, DomainModel, PERM, ProblemModel, UserModel } from 'hydrooj';
+import { ContestModel, PERM, ProblemModel, UserModel } from 'hydrooj';
 import { Access, digest, ensure, inScope, type Grant } from './access';
 import { arr, choice, domain, flag, num, obj, str, type Args, type Tool } from './registry';
 import { type Services } from './tools';
+import { nativeAccess, statuses } from './native';
 import { DIFFICULTIES } from '../rating-core';
 import { ImportService } from '../offline-judge/service';
 import { HydroGateway } from '../offline-judge/gateway';
@@ -16,15 +17,7 @@ const batchId=str('离线批次 ID',24),revision=num('当前批次版本');
 const pid=num('题目数字 ID'),title=str('标题',100),content=str('Markdown 正文',50000);
 const fullScope=(g:Grant,e:{domainId:string;classIds:string[]})=>inScope(g,e.domainId)&&e.classIds.every(id=>inScope(g,id));
 export function contestTools(a:Access,{exams,rating}:Services):Record<string,Tool>{
-  async function native(actor:number,id:string,permission:bigint){
-    // Re-resolve the domain role instead of inheriting a cached web session's scope.
-    const user=await a.db.collection<{_id:number;priv:number}>('user').findOne({_id:actor},{projection:{priv:1}});
-    ensure(user,'账号不可用',403);
-    const current=await DomainModel.getDomainUser(id,user),mask=current.perm??0n;
-    const has=(p:bigint)=>(mask&p)===p;
-    ensure(has(PERM.PERM_VIEW)&&has(permission),'缺少 Hydro 子域操作权限',403);
-    return has;
-  }
+  const native=nativeAccess(a);
   const offline=new ImportService(a.db,new HydroGateway(a.db,exams));
   async function check(actor:number,b:Args,g:Grant){
     await exams.requireReady();
@@ -201,7 +194,6 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
           const p=await ProblemModel.get(b.domainId,n);
           if(p && (!p.hidden||p.owner===actor||has(PERM.PERM_VIEW_PROBLEM_HIDDEN)))visible.add(n);
         }
-        const statuses:Record<number,string>={0:'WAIT',1:'AC',2:'WA',3:'TLE',4:'MLE',5:'OLE',6:'RE',7:'CE',8:'SE',9:'IGN',10:'ERR',11:'HK',20:'RUN',21:'COMP',22:'WAIT',30:'IGN',31:'FE'};
         return {records:rows.filter(r=>visible.has(r.pid)).map(({_id,...r})=>({...r,rid:String(_id),verdict:statuses[r.status]||'OTHER'}))};
       }},
     problems_list:{area:'problems',title:'检索题目',description:'检索当前子域公开题目，返回数字 ID、题号、标题、标签及难度。',scope:'domain',permission:'classes.read',

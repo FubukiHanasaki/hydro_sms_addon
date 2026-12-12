@@ -9,6 +9,7 @@ import { readFilter } from '../access';
 import { BASIC_FIELDS } from '../types';
 import { Access, ensure, inScope } from './access';
 import { arr, choice, domain, flag, num, obj, Registry, str, type Args, type Tool } from './registry';
+import { homeworkTools } from './homework';
 import { contestTools } from './contests';
 
 export interface Services {
@@ -127,6 +128,7 @@ export function createRegistry(access:Access,s:Services){
         return report;
       }},
     ...contestTools(access,s),
+    ...homeworkTools(access),
   };
   return new Registry(access,tools);
 }

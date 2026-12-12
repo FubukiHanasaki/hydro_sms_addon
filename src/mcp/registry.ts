@@ -93,7 +93,7 @@ export class Registry {
     let target='';
     try{
       const t=await this.check(g,name,args);
-      target=[args.domainId,args.contestId,args.id,args.uid,args.batchId,args.pid].filter(Boolean).join('/');
+      target=[args.domainId,args.contestId,args.homeworkId,args.id,args.uid,args.batchId,args.pid].filter(Boolean).join('/');
       if(t.write){
         await this.access.limit('writes:'+g._id,20);
         await this.access.limit('actor-writes:'+g.actor,40);
@@ -109,14 +109,18 @@ export class Registry {
           ...args.contestId?{contestId:args.contestId}:{},
           ...preview,
         });
-        await this.access.active({_id:g._id,actor:g.actor});
+        await this.access.current(g);
         const id=randomUUID(),expiresAt=new Date(Math.min(+g.expiresAt,+after(600)));
-        await this.access.pending.insertOne({_id:id,actor:g.actor,grant:g._id,tool:name,args,summary,createdAt:new Date(),expiresAt,state:'pending'});
+        await this.access.pending.insertOne({_id:id,actor:g.actor,grant:g._id,revision:g.revision??0,tool:name,args,summary,createdAt:new Date(),expiresAt,state:'pending'});
         await this.access.log(g,name,'待确认',target);
         return {state:'pending',requestId:id,expiresAt,confirmUrl:origin()+'/sms/agent',summary:publicSummary(name,summary)};
       }
-      if(t.write)await this.access.active({_id:g._id,actor:g.actor,accessHash:g.accessHash});
+      if(t.write){
+        const now=await this.access.current(g);
+        ensure(now.accessHash===g.accessHash,'令牌已变更',401);
+      }
       const result=await project(await t.run(g.actor,args,g));
+      if(!t.write)await this.access.current(g);
       await this.access.log(g,name,'成功',target);
       return result;
     }catch(e){
@@ -133,6 +137,7 @@ export class Registry {
       try{
         const g=grants.get(p.grant)??await this.access.active({_id:p.grant,actor});
         grants.set(p.grant,g);
+        ensure((p.revision??0)===(g.revision??0),'授权已变更',403);
         const tool=await this.check(g,p.tool,p.args);
         if(tool.preview)visible.push({_id:p._id,grant:p.grant,tool:p.tool,title:tool.title,expiresAt:p.expiresAt,
           summary:publicSummary(p.tool,p.summary as Args)});
@@ -150,6 +155,7 @@ export class Registry {
     let g:Grant|undefined;
     try{
       g=await this.access.active({_id:p.grant,actor});
+      ensure((p.revision??0)===(g.revision??0),'授权已变更，请重新发起操作',409);
       if(!approve){
         await this.access.pending.updateOne({_id:id},{$unset:{args:1,summary:1}});
         await this.access.log(g,p.tool,'已驳回',id);
@@ -158,12 +164,12 @@ export class Registry {
       const t=await this.check(g,p.tool,p.args);
       ensure(t.preview,'确认操作已变更',409);
       await this.access.log(g,p.tool,'本人确认',id);
-      await this.access.active({_id:p.grant,actor});
+      await this.access.current(g);
       ensure(p.expiresAt>new Date(),'确认操作已过期',409);
       const result=await t.run(actor,p.args,g,p.summary);
       // Keep only non-sensitive identifiers for the originating client to poll.
       const receipt:Record<string,string|number|boolean>={};
-      for(const key of ['id','pid','contestId','version','state','status','saved','published','deleted','done']){
+      for(const key of ['id','pid','contestId','homeworkId','version','state','status','saved','published','deleted','done']){
         if(['number','string','boolean'].includes(typeof result?.[key]))receipt[key]=result[key];
       }
       await this.access.pending.updateOne({_id:id},{$set:{state:'done',result:receipt},$unset:{args:1,summary:1}});

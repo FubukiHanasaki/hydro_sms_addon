@@ -18,4 +18,9 @@
 #sms-agent summary{cursor:pointer}
 #sms-agent pre{overflow:auto;white-space:pre-wrap;max-height:320px;padding:12px;background:#8091a515;word-break:break-word}
 #sms-agent .ag-item button{margin:0}
+#sms-agent :is(.ag-options label,.ag-range){display:flex;gap:7px;align-items:baseline;cursor:pointer;overflow-wrap:anywhere}
+#sms-agent input[type=checkbox]{width:auto;flex:none;margin:0}
+#sms-agent #ag-form :is(#ag-request,#ag-write-info){margin:10px 0 14px}
+#sms-agent #ag-form h2{font-weight:400}
+#sms-agent #ag-form .ag-row label{min-width:0;max-width:100%}
 @media(max-width:640px){#sms-agent .ag-row .ag-fill{flex-basis:100%}#sms-agent .ag-options{grid-template-columns:1fr 1fr}#sms-agent .ag-row label{flex-grow:1}}

@@ -11,17 +11,17 @@ import type { OrganizationService } from '../organization';
 
 export const modules = {
   students:'学生档案', classes:'班级与子域', teachers:'教师档案', schedules:'排课管理',
-  courses:'课程与考勤', exams:'模拟赛', offline:'离线评测', problems:'题目管理', native:'原生比赛与评测记录', rating:'Rating', reports:'教务报表',
+  courses:'课程与考勤', exams:'模拟赛', homework:'作业管理', offline:'离线评测', problems:'题目管理', native:'原生比赛与评测记录', rating:'Rating', reports:'教务报表',
 };
 export type Area = keyof typeof modules;
 export interface Grant {
   _id:string; actor:number; agent:string; modules:Area[]; domains:string[] | '*'; write:boolean;
-  kind:'pat'|'oauth'; createdAt:Date; expiresAt:Date; revokedAt?:Date; lastUsed?:Date;
+  revision?:number; kind:'pat'|'oauth'; createdAt:Date; expiresAt:Date; revokedAt?:Date; lastUsed?:Date;
   accountStamp:string; audience:string; accessHash?:string; accessUntil?:Date; refreshHash?:string; clientId?:string;
   codeHash?:string; codeUntil?:Date; challenge?:string; redirect?:string;
 }
 export interface Pending {
-  _id:string; actor:number; grant:string; tool:string; args:Record<string,any>; summary:unknown; result?:Record<string,string|number|boolean>;
+  _id:string; actor:number; grant:string; revision?:number; tool:string; args:Record<string,any>; summary:unknown; result?:Record<string,string|number|boolean>;
   state:'pending'|'executing'|'done'|'failed'|'denied'; createdAt:Date; expiresAt:Date;
 }
 export const digest = (s:string) => createHash('sha256').update(s).digest('base64url');
@@ -109,6 +109,34 @@ export class Access {
     await this.log(g,'授权','成功');
     return {token,id:g._id};
   }
+  async edit(actor:number,b:any){
+    ensure(typeof b.id==='string' && Number.isSafeInteger(b.revision) && b.revision>=0,'请刷新授权列表后重试');
+    const g=await this.active({_id:b.id,actor});
+    ensure(g.accessHash && (g.revision??0)===b.revision,'授权尚未签发或已更新，请刷新后重试',409);
+    const keep=b.days===0;
+    const next=await this.settings(actor,{...b,days:keep?1:b.days});
+    ensure(g.accountStamp===next.accountStamp,'账号状态已变化，请重新授权',403);
+    if(g.kind==='oauth'){
+      ensure(keep && next.agent===g.agent && (!next.write||g.write),'OAuth 改名、续期或新增写权限需重新连接',403);
+    }
+    const expiresAt=keep?g.expiresAt:next.expiresAt;
+    const {agent,write,modules,domains}=next;
+    const revision=b.revision+1;
+    const updated=await this.grants.findOneAndUpdate({
+      _id:g._id,actor,accountStamp:g.accountStamp,revokedAt:{$exists:false},expiresAt:{$gt:new Date()},
+      revision:g.revision??{$exists:false},
+    },{$set:{agent,write,modules,domains,revision,expiresAt,...g.kind==='pat'?{accessUntil:expiresAt}:{}}},
+    {returnDocument:'after'});
+    ensure(updated,'授权已更新、过期或撤销，请刷新后重试',409);
+    await this.pending.deleteMany({actor,grant:g._id,state:'pending',$or:[{revision:{$exists:false}},{revision:{$lt:revision}}]});
+    await this.log(updated,'编辑授权','成功',g._id);
+    return {id:g._id,revision,expiresAt};
+  }
+  async current(g:Grant){
+    const now=await this.active({_id:g._id,actor:g.actor});
+    ensure((now.revision??0)===(g.revision??0),'授权已变更，请重新请求',409);
+    return now;
+  }
   async revoke(actor:number,id:string){
     ensure(await revokeGrants(this.db,actor,'成功',id),'授权不存在或已撤销',404);
     return {revoked:true};
@@ -130,7 +158,7 @@ export class Access {
     ensure(g.accessUntil && g.accessUntil>new Date(),'访问令牌已过期',401);
     await this.limit('calls:'+g._id,120);
     await this.limit('actor:'+g.actor,300);
-    const used=await this.grants.updateOne({_id:g._id,accessHash:g.accessHash,revokedAt:{$exists:false},
+    const used=await this.grants.updateOne({_id:g._id,accessHash:g.accessHash,revision:g.revision??{$exists:false},revokedAt:{$exists:false},
       expiresAt:{$gt:new Date()},accessUntil:{$gt:new Date()}},{$set:{lastUsed:new Date()}});
     ensure(used.matchedCount,'授权无效或已过期',401);
     return g;
@@ -143,7 +171,7 @@ export class Access {
     }catch(e){warning=(e as Error).message;}
     if(!endpoint)return {enabled:false,grants:[],events:[],modules,domains:[],endpoint,warning};
     // Active grants must remain revocable, even after many short-lived grants.
-    const now=new Date(),projection={agent:1,modules:1,domains:1,write:1,kind:1,createdAt:1,expiresAt:1,lastUsed:1,revokedAt:1};
+    const now=new Date(),projection={revision:1,agent:1,modules:1,domains:1,write:1,kind:1,createdAt:1,expiresAt:1,lastUsed:1,revokedAt:1};
     const grants=await this.grants.find({actor,expiresAt:{$gt:now},revokedAt:{$exists:false}},{projection})
       .sort({createdAt:-1}).toArray();
     const history=await this.grants.find({actor,$or:[{expiresAt:{$lte:now}},{revokedAt:{$exists:true}}]},{projection})

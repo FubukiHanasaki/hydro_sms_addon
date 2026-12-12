@@ -1,7 +1,7 @@
 {% extends "layout/basic.html" %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/controls.css?v=ui-20261212-r1">
-<link rel="stylesheet" href="/sms-addon/agent.css?v=mcp-3">
+<link rel="stylesheet" href="/sms-addon/agent.css?v=mcp-4">
 <div id="sms-agent" class="row">
   <main class="medium-9 columns">
     <section class="section visible">
@@ -24,14 +24,14 @@
           <p id="ag-request" hidden></p>
           <div class="ag-row">
             <label class="ag-fill">Agent 名称<input class="textbox" id="ag-name" placeholder="例如 教务助手" required maxlength="80"></label>
-            <label>有效期<select class="select" id="ag-days"><option value="1">1 天</option><option value="7" selected>7 天</option><option value="30">30 天</option><option value="90">90 天</option></select></label>
+            <label>有效期<select class="select" id="ag-days"><option value="0" hidden>保持原到期时间</option><option value="1">1 天</option><option value="7" selected>7 天</option><option value="30">30 天</option><option value="90">90 天</option></select></label>
             <label>操作权限<select class="select" id="ag-mode"><option value="read">只读</option><option value="write">允许写入</option></select></label>
           </div>
           <h3>开放模块</h3><div class="ag-options" id="ag-modules"></div>
           <h3>班级与子域</h3>
-          <label><input type="checkbox" id="ag-all"> 账号有权访问的全部范围，含全局操作及以后新增的班级</label>
+          <label class="ag-range"><input type="checkbox" id="ag-all"> 账号有权访问的全部范围，含全局操作及以后新增的班级</label>
           <div id="ag-domains" class="ag-options"></div>
-          <p id="ag-write-info" hidden>允许直接修改部分教务数据。正式导入成绩、批量建档、删除比赛及发布 Rating 等操作仍需在此确认。</p>
+          <p id="ag-write-info" hidden>允许直接修改部分教务数据。布置、修改或删除作业、正式导入成绩、批量建档、删除比赛及发布 Rating 等操作仍需在此确认。</p>
           <div class="ag-row"><button class="primary rounded button" id="ag-submit">生成令牌</button>
           <button type="button" class="rounded button" id="ag-cancel">取消</button></div>
         </form>
@@ -63,5 +63,5 @@
   </aside>
 </div>
 <script defer src="/sms-addon/confirm.js?v=ui-20261212-r1"></script>
-<script defer src="/sms-addon/agent.js?v=mcp-3"></script>
+<script defer src="/sms-addon/agent.js?v=mcp-4"></script>
 {% endblock %}

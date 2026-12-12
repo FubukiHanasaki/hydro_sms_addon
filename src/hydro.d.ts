@@ -47,7 +47,7 @@ export const PRIV: { PRIV_USER_PROFILE: number; PRIV_DEFAULT: number; PRIV_VIEW_
 export const APIS: Record<string, any>;
 export const UserModel: {
   getById(domain: string, uid: number): Promise<any>;
-  listGroup(domain: string, uid: number): Promise<any[]>;
+  listGroup(domain: string, uid?: number, names?: string[]): Promise<any[]>;
   create(mail: string, username: string, password: string, uid?: number, ip?: string, priv?: number): Promise<number>;
   setUname(uid: number, username: string): Promise<unknown>;
   setPassword(uid: number, password: string): Promise<unknown>;
@@ -72,7 +72,9 @@ export const SettingModel: { langs: Record<string, any> };
 export const SystemModel: { get(key: string): any };
 export const STATUS: { STATUS_WAITING: number; STATUS_WRONG_ANSWER: number };
 export const ContestModel: {
-  add(domain:string,title:string,content:string,owner:number,rule:string,begin:Date,end:Date,pids:number[],rated:boolean):Promise<import("mongodb").ObjectId>;
+  add(domain:string,title:string,content:string,owner:number,rule:string,begin:Date,end:Date,pids:number[],rated:boolean,data?:Record<string,unknown>):Promise<import("mongodb").ObjectId>;
+  edit(domain:string,id:import('mongodb').ObjectId,changes:Record<string,unknown>):Promise<any>;
+  recalcStatus(domain:string,id:import('mongodb').ObjectId):Promise<unknown>;
   setStatus(domainId: string, id: import('mongodb').ObjectId, uid: number, payload: Record<string, unknown>): Promise<unknown>;
   updateStatus(domainId: string, id: import('mongodb').ObjectId, uid: number, rid: import('mongodb').ObjectId, pid: number, payload: Record<string, unknown>): Promise<unknown>;
   attend(domainId:string,id:import('mongodb').ObjectId,uid:number,payload?:any):Promise<any>; getTeamVid(domainId:string,id:import('mongodb').ObjectId,uid:number):Promise<number|null>; del(domainId:string,id:import('mongodb').ObjectId):Promise<void>; getMulti(domainId: string, query: any): import('mongodb').FindCursor<any>; getListStatus(domainId: string, uid: number, ids: import('mongodb').ObjectId[]): Promise<Record<string, any>>; get(domainId: string, id: import('mongodb').ObjectId): Promise<any>; getStatus(domainId: string, id: import('mongodb').ObjectId, uid: number): Promise<any>; getMultiStatus(domainId: string, query: any): any; RULES: Record<string, any>; canShowScoreboard: any; canShowRecord: any; canShowSelfRecord: any; applyProjection: any; };
@@ -83,6 +85,8 @@ export const PERM: {
   PERM_CREATE_CONTEST: bigint; PERM_EDIT_CONTEST: bigint; PERM_EDIT_CONTEST_SELF: bigint; PERM_CREATE_PROBLEM: bigint;
   PERM_EDIT_PROBLEM: bigint; PERM_EDIT_PROBLEM_SELF: bigint; PERM_REJUDGE_PROBLEM: bigint; PERM_REJUDGE: bigint;
   PERM_VIEW_PROBLEM: bigint; PERM_VIEW_PROBLEM_HIDDEN: bigint; PERM_SUBMIT_PROBLEM: bigint; PERM_VIEW_PROBLEM_SOLUTION: bigint;
+  PERM_VIEW_HIDDEN_HOMEWORK:bigint; PERM_VIEW_HOMEWORK_SCOREBOARD:bigint; PERM_VIEW_HOMEWORK_HIDDEN_SCOREBOARD:bigint;
+  PERM_CREATE_HOMEWORK:bigint; PERM_EDIT_HOMEWORK:bigint; PERM_EDIT_HOMEWORK_SELF:bigint;
   PERM_VIEW_CONTEST_SCOREBOARD: bigint; PERM_VIEW_HOMEWORK: bigint; PERM_ATTEND_HOMEWORK: bigint;
 };
 export const RecordModel: any;

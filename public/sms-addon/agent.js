@@ -4,7 +4,7 @@
   const $ = key => document.getElementById('ag-'+key);
   const request = new URLSearchParams(location.search).get('request');
   const api = '/sms/api/agent';
-  let busy = false, state;
+  let busy = false, state, editing;
   function el(tag, label, cls) {
     const node = document.createElement(tag);
     if (label != null) node.textContent = label;
@@ -59,12 +59,15 @@
       if(confirm&&!await SmsConfirm(confirm,label))return;
       const result=await send({action:op,id});
       await load();
-      message(result.result?.contestId?'已创建比赛 '+result.result.contestId:label+'成功');
+      message(result.result?.homeworkId?'作业操作已完成 '+result.result.homeworkId:result.result?.contestId?'已创建比赛 '+result.result.contestId:label+'成功');
     });
     item.append(b);
   }
   function describe(s){
+    const localTime=new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'long'});
     const fields={
+      homeworkId:'作业 ID',assignedTo:'分配范围',assign:'指定分组（空表示全域）',deadline:'正常截止',endAt:'最终截止',beginAt:'开始时间',
+      penalties:'补交计分',afterHours:'逾期小时',percent:'保留分数百分比',files:'附件数',effect:'影响',claimed:'已领取人数',problemCount:'题数',state:'状态',
       domainId:'班级与子域',contestId:'比赛 ID',title:'标题',content:'正文',previousTitle:'原标题',hidden:'隐藏题目',owner:'创建者 UID',pid:'题目 ID',pids:'题目编号',
       begin:'开赛',end:'结束',difficulty:'难度',defaultAttend:'默认参赛',enabled:'启用',version:'版本',id:'编号',problems:'题目',
       participants:'参赛人数',records:'提交记录数',published:'已发布 Rating',affected:'受影响人数',predictions:'预计 Rating 变化',
@@ -76,35 +79,54 @@
       submissions:'提交明细',language:'语言',file:'文件',blank:'空提交',before:'原值',after:'新值',delta:'变化',
       displayName:'显示名',profileName:'档案姓名',enrollmentDate:'入学日期',currentStage:'学习阶段'
     };
-    function render(v,level){
+    function render(v,level,key){
+      if(['beginAt','deadline','endAt'].includes(key)&&typeof v==='string'&&Number.isFinite(Date.parse(v)))
+        return localTime.format(new Date(v));
+      if(key==='state'&&Object.hasOwn({upcoming:1,open:1,late:1,closed:1},v))
+        return {upcoming:'未开始',open:'进行中',late:'补交中',closed:'已截止'}[v];
       if(v===null||v===undefined||v==='')return '无';
       if(typeof v==='boolean')return v?'是':'否';
       if(typeof v!=='object')return JSON.stringify(v);
       const pad='  '.repeat(level);
       if(Array.isArray(v))return v.length?v.map((r,i)=>pad+(i+1)+'. '+render(r,level+1).trimStart()).join('\n'):'无';
       return Object.entries(v).filter(([k])=>!['hash','previewToken','previousHash'].includes(k)).map(([k,x])=>
-        pad+(Object.hasOwn(fields,k)?fields[k]:k)+'  '+(x&&typeof x==='object'?'\n':'')+render(x,level+1)).join('\n');
+        pad+(Object.hasOwn(fields,k)?fields[k]:k)+'  '+(x&&typeof x==='object'?'\n':'')+render(x,level+1,k)).join('\n');
     }
     return render(s,0);
   }
-  function openForm(){
+  function openForm(grant=null){
+    editing=grant;
+    const oauth=grant?.kind==='oauth';
+    if(grant)forget();
     const req=state.request;
     $('form').reset();
     $('form').hidden=false;
     $('new').hidden=true;
-    $('name').readOnly=!!req;
-    $('name').value=req?.name||'';
-    $('title').textContent=req?'确认 MCP 客户端授权':'新建个人令牌';
-    $('request').hidden=!req;
-    $('mode').disabled=!!req&&!req.write;
+    $('name').readOnly=!!req||oauth;
+    $('name').value=grant?.agent||req?.name||'';
+    $('days').options[0].hidden=!grant;
+    $('days').options[0].textContent=grant?'保持至 '+time(grant.expiresAt):'保持原到期时间';
+    $('days').value=grant?'0':'7';
+    $('days').disabled=oauth;
+    $('mode').value=grant?.write?'write':'read';
+    $('title').textContent=grant?'编辑授权':req?'确认 MCP 客户端授权':'新建个人令牌';
+    $('request').hidden=!req&&!grant;
+    if(grant)$('request').textContent=oauth?'保存后原连接将使用新权限。续期或重新开启写入需重新连接。':'所有持有此令牌的客户端都会获得新权限。选择天数将从保存时重新计算有效期。';
+    $('mode').disabled=req?!req.write:oauth&&!grant.write;
     if(req)$('request').textContent='请核对客户端和回调地址。仅在本人发起连接时授权。回调地址为 '+req.redirect;
-    $('submit').textContent=req?'允许连接':'生成令牌';
+    $('submit').textContent=grant?'保存修改':req?'允许连接':'生成令牌';
     $('cancel').textContent=req?'拒绝':'取消';
     options('modules',Object.entries(state.modules));
-    options('domains',state.domains.map(d=>[d._id,(d.name||d._id)+' ('+d._id+')']));
-    $('domains').hidden=false;
-    $('write-info').hidden=true;
-    if(!req)$('name').focus();
+    options('domains',state.domains.map(d=>[d._id,d.name&&d.name!==d._id?d.name+' ('+d._id+')':d._id]));
+    $('all').checked=grant?.domains==='*';
+    if(grant){
+      for(const box of $('modules').querySelectorAll('input'))box.checked=grant.modules.includes(box.value);
+      for(const box of $('domains').querySelectorAll('input'))box.checked=grant.domains!=='*'&&grant.domains.includes(box.value);
+    }
+    $('domains').hidden=$('all').checked;
+    $('write-info').hidden=$('mode').value!=='write';
+    if(grant)$('form').scrollIntoView({block:'start'});
+    else if(!req)$('name').focus();
   }
   async function load(){
     state=await send();
@@ -121,6 +143,12 @@
       const item=row(g.agent,g.modules.map(m=>modules[m]).join('、')+' · '+(g.domains==='*'?'全部可访问范围':g.domains.join('、')),
         (g.kind==='oauth'?'OAuth':'个人令牌')+' · 到期 '+time(g.expiresAt)+' · 最近使用 '+time(g.lastUsed));
       item.querySelector('strong').after(el('span',status,'ag-tag'));
+      if(enabled&&!request&&!g.revokedAt&&until>Date.now()){
+        const edit=el('button','编辑','button rounded');
+        edit.type='button';
+        edit.onclick=()=>{if(!busy)openForm(g);};
+        item.append(edit);
+      }
       if(!g.revokedAt&&until>Date.now())action(item,'撤销','revoke',g._id,'撤销后该客户端将无法继续调用，未执行的请求也会失效。');
       $('list').append(item);
     }
@@ -156,24 +184,38 @@
   $('copy').onclick=()=>copy('address');
   $('copy-token').onclick=()=>copy('token');
   $('finish').onclick=forget;
-  $('new').onclick=openForm;
+  $('new').onclick=()=>openForm();
   $('refresh').onclick=()=>run(load);
   $('mode').onchange=()=>$('write-info').hidden=$('mode').value!=='write';
   $('all').onchange=()=>$('domains').hidden=$('all').checked;
   $('cancel').onclick=()=>run(async()=>{
     if(request){location.replace((await send({action:'deny',id:request})).redirect);return;}
-    $('form').hidden=true;$('new').hidden=false;
+    editing=null;$('form').hidden=true;$('new').hidden=false;
   });
   $('form').onsubmit=e=>{
     e.preventDefault();
     run(async()=>{
       const modules=selected('modules'),domains=$('all').checked?'*':selected('domains');
       if(!modules.length||!domains.length)throw Error('请至少选择一个模块和一个班级范围');
-      const result=await send({action:request?'allow':'create',id:request,agent:$('name').value,days:Number($('days').value),
+      if(editing&&$('days').value==='0'&&$('name').value.trim()===editing.agent&&($('mode').value==='write')===editing.write&&
+        modules.length===editing.modules.length&&modules.every(m=>editing.modules.includes(m))&&
+        (domains==='*'?editing.domains==='*':editing.domains!=='*'&&domains.length===editing.domains.length&&domains.every(d=>editing.domains.includes(d)))){
+        message('授权没有变化，原有待确认操作已保留。');
+        return;
+      }
+      if(editing&&!await SmsConfirm('将更新「'+editing.agent+'」的权限，原令牌或连接继续有效。此授权下未执行的待确认操作将失效。','保存修改'))return;
+      const result=await send({action:request?'allow':editing?'edit':'create',id:editing?._id||request,revision:editing?(editing.revision??0):undefined,agent:$('name').value,days:Number($('days').value),
         modules,domains,write:$('mode').value==='write'});
       if(request){location.replace(result.redirect);return;}
-      $('form').hidden=true;$('token').value=result.token;$('secret').hidden=false;
-      await load();
+      $('form').hidden=true;
+      if(editing){
+        editing=null;
+        await load();
+        message('授权已更新。若客户端仍显示旧工具列表，请重新连接。');
+      }else{
+        $('token').value=result.token;$('secret').hidden=false;
+        await load();
+      }
     });
   };
   window.addEventListener('pagehide',forget);
