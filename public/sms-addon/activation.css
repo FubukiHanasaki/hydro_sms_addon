@@ -4,11 +4,7 @@
 .theme--dark .sms-activation .activation-active-notice{color:#bbf7d0;background:#12432c;border-color:#4ade80}
 .sms-activation .activation-check,.activation-admin-dialog .activation-check{display:flex;flex-direction:row}.sms-activation .activation-check input,.activation-admin-dialog .activation-check input{width:auto}
 #sms-activation-admin table{min-width:760px}
-.sms-activation{max-width:660px;margin:24px auto}.sms-activation .section__header{padding:22px 28px}.sms-activation .section__body{padding:24px 28px 28px}.activation-steps{display:flex;list-style:none;margin:0 0 26px;padding:0;gap:20px;counter-reset:activation-step}.activation-steps li{display:flex;align-items:center;gap:8px;font-size:15px;counter-increment:activation-step}.activation-steps li:before{content:counter(activation-step);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#f1f4f7;color:#334155}.activation-steps li[aria-current=step]{font-weight:600}.activation-steps li[aria-current=step]:before{background:#e2f1ff;color:#1475bd}.activation-field{display:flex;flex-direction:column;gap:7px;margin-bottom:18px}.activation-field .textbox{width:100%;box-sizing:border-box}.activation-code-row{display:flex;align-items:flex-end;gap:12px}.activation-code-row .activation-field{flex:1;min-width:0}.activation-code-row button{margin-bottom:18px;white-space:nowrap}.activation-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:22px}.activation-error{color:#c62828;background:#fff4f3;padding:12px 14px;border-left:3px solid #e45858}.activation-identity{background:#f3f8fc;border:1px solid #e0edf7;padding:18px;margin-bottom:22px}.activation-identity h2{font-size:22px;margin:0 0 10px}.activation-identity p{margin:12px 0 0;line-height:1.6}.activation-classes{display:flex;flex-wrap:wrap;gap:7px}.activation-classes span{background:#fff;padding:4px 9px;border:1px solid #d9e7f1;border-radius:3px}.activation-check{display:flex;align-items:flex-start;gap:9px;margin:18px 0;line-height:1.6}.activation-check input{flex-shrink:0;margin-top:5px}.activation-name-state{min-height:24px;margin:-8px 0 15px}.activation-name-state[data-valid=false]{color:#c62828}.activation-name-state[data-valid=true]{color:#168243}.activation-password-fields p{margin:0 0 18px}.activation-admin-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.activation-admin-toolbar>span{margin-right:auto}.activation-table-scroll{overflow:auto;max-height:58vh}.activation-admin-dialog{width:min(900px,94vw);padding:22px;border:0;box-sizing:border-box;box-shadow:0 15px 50px #0003}.activation-admin-dialog::backdrop{background:#0006}.activation-admin-dialog header,.activation-admin-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px}.activation-admin-dialog h2{font-size:24px;margin:0 0 18px}.activation-admin-dialog table{min-width:560px}#sms-activation-admin td{vertical-align:middle}#sms-activation-admin .activation-retired td:nth-child(4){color:#a33131}.activation-job{display:flex;align-items:center;gap:14px;padding-top:15px}.sms-activation [hidden],.activation-admin-dialog [hidden]{display:none!important}@media(max-width:600px){.sms-activation{margin:8px auto}.sms-activation .section__header{padding:20px}.sms-activation .section__body{padding:20px}.activation-steps{gap:12px;justify-content:space-between}.activation-steps li{font-size:14px;gap:5px}.activation-steps li:before{width:23px;height:23px}.activation-code-row{gap:8px}.activation-code-row button{padding-left:12px;padding-right:12px}.activation-admin-toolbar>span{width:100%}.activation-admin-dialog{padding:16px}.activation-admin-toolbar .button{margin:0}}
-
-.sms-activation .activation-candidates{border:0;padding:0;margin:0}.sms-activation .activation-candidates legend{font-size:17px;margin-bottom:12px}.sms-activation .activation-candidate{display:flex;flex-direction:row;align-items:center;gap:12px;border:1px solid #dce5ec;padding:15px;margin:0 0 10px;cursor:pointer;border-radius:3px}.sms-activation .activation-candidate:has(input:checked){border-color:#3498db;background:#f3f9fe}.sms-activation .activation-candidate input{width:auto;margin:0;flex-shrink:0}.activation-candidate>span{display:flex;flex-direction:column;gap:5px}.activation-candidate strong{font-size:18px}@media(max-width:600px){.sms-activation .activation-steps{gap:8px}.sms-activation .activation-steps li{flex-direction:column;font-size:13px;gap:5px}}
-
-.sms-activation .activation-candidate{align-items:flex-start}.sms-activation .activation-candidate input{margin-top:7px}.activation-student-info{flex:1;min-width:0}.sms-activation .activation-basic{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px;margin-top:8px}.activation-basic-field{display:flex;flex-direction:column;gap:3px;line-height:1.5;overflow-wrap:anywhere}.activation-basic-field.is-wide{grid-column:1/-1}.activation-basic-label{font-size:13px}.activation-basic-field>span:last-child{font-size:15px}
+.activation-field{display:flex;flex-direction:column;gap:7px;margin-bottom:18px}.activation-field .textbox{width:100%;box-sizing:border-box}.activation-code-row{display:flex;align-items:flex-end;gap:12px}.activation-code-row .activation-field{flex:1;min-width:0}.activation-code-row button{margin-bottom:18px;white-space:nowrap}.activation-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:22px}.activation-error{color:#c62828;background:#fff4f3;padding:12px 14px;border-left:3px solid #e45858}.activation-identity{background:#f3f8fc;border:1px solid #e0edf7;padding:18px;margin-bottom:22px}.activation-identity h2{font-size:22px;margin:0 0 10px}.activation-identity p{margin:12px 0 0;line-height:1.6}.activation-classes{display:flex;flex-wrap:wrap;gap:7px}.activation-classes span{background:#fff;padding:4px 9px;border:1px solid #d9e7f1;border-radius:3px}.activation-check{display:flex;align-items:flex-start;gap:9px;margin:18px 0;line-height:1.6}.activation-check input{flex-shrink:0;margin-top:5px}.activation-name-state{min-height:24px;margin:-8px 0 15px}.activation-name-state[data-valid=false]{color:#c62828}.activation-name-state[data-valid=true]{color:#168243}.activation-password-fields p{margin:0 0 18px}.activation-admin-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.activation-admin-toolbar>span{margin-right:auto}.activation-table-scroll{overflow:auto;max-height:58vh}.activation-admin-dialog{width:min(900px,94vw);padding:22px;border:0;box-sizing:border-box;box-shadow:0 15px 50px #0003}.activation-admin-dialog::backdrop{background:#0006}.activation-admin-dialog header,.activation-admin-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px}.activation-admin-dialog h2{font-size:24px;margin:0 0 18px}.activation-admin-dialog table{min-width:560px}#sms-activation-admin td{vertical-align:middle}#sms-activation-admin .activation-retired td:nth-child(4){color:#a33131}.activation-job{display:flex;align-items:center;gap:14px;padding-top:15px}.sms-activation [hidden],.activation-admin-dialog [hidden]{display:none!important}@media(max-width:600px){.activation-code-row{gap:8px}.activation-code-row button{padding-left:12px;padding-right:12px}.activation-admin-toolbar>span{width:100%}.activation-admin-dialog{padding:16px}.activation-admin-toolbar .button{margin:0}}
 
 #sms-activation-admin .activation-active td:nth-child(3){color:#168243}#sms-activation-admin .activation-retired td:nth-child(3){color:#8b5e3c}
 
@@ -30,11 +26,8 @@
 .activation-admin-dialog { max-height:calc(100dvh - 24px); }
 .activation-admin-dialog footer { flex-wrap:wrap; }
 .theme--dark .activation-admin-dialog { background:#323334; color:#eee; }
-.theme--dark .sms-activation .activation-identity,
-.theme--dark .sms-activation .activation-candidate:has(input:checked) { background:#21394d; border-color:#5184ac; color:#e4f1fc; }
-.theme--dark .sms-activation .activation-classes span,
-.theme--dark .sms-activation .activation-steps li::before { background:#384552; color:#eee; border-color:#657788; }
-.theme--dark .sms-activation .activation-steps li[aria-current=step]::before { background:#235782; color:#fff; }
+.theme--dark .sms-activation .activation-identity { background:#21394d; border-color:#5184ac; color:#e4f1fc; }
+.theme--dark .sms-activation .activation-classes span { background:#384552; color:#eee; border-color:#657788; }
 .theme--dark .activation-error { background:#4b2929; color:#ffcfcb; }
 .theme--dark .activation-name-state[data-valid=false],
 .theme--dark #sms-activation-admin .activation-retired td:nth-child(4) { color:#ffb8b3; }
@@ -57,4 +50,165 @@
   #activation-admin-rows td:nth-child(even) { font-size:13px; }
   #activation-admin-rows td:nth-child(4) { text-align:right; }
   #activation-admin-rows td[colspan] { grid-column:1/-1; font-weight:400; }
+}
+
+/* Public activation flow. Keep the controls local to the activation panel. */
+.sms-activation {
+  --act-primary: #2874b1;
+  --act-text: #253746;
+  --act-muted: #566b7c;
+  --act-line: #d7e2e9;
+  --act-soft: #edf2f5;
+  --act-badge: #e5f2ff;
+  --act-tint: #f1f8ff;
+  --act-edge: #2980c5;
+  --act-hint: #805200;
+  --act-hint-bg: #fff6df;
+  max-width: 660px;
+  margin: 24px auto;
+}
+.theme--dark .sms-activation {
+  --act-primary: #9ed1ff;
+  --act-text: #ecf3fa;
+  --act-muted: #bdccdb;
+  --act-line: #536578;
+  --act-soft: #384552;
+  --act-badge: #244565;
+  --act-tint: #1e374f;
+  --act-edge: #6fbbfa;
+  --act-hint: #ffdf9c;
+  --act-hint-bg: #49391c;
+}
+.sms-activation .section__header { padding:24px 30px 0; }
+.sms-activation .section__body { padding:23px 30px 30px; }
+.sms-activation .activation-steps {
+  display:flex; list-style:none; align-items:center; justify-content:space-between;
+  padding:0 0 23px; margin:0 0 22px; border-bottom:1px solid var(--act-line);
+  counter-reset:activation-step;
+}
+.activation-steps li {
+  display:flex; align-items:center; gap:8px; counter-increment:activation-step;
+  margin:0; color:var(--act-muted); font-size:15px; white-space:nowrap;
+}
+.activation-steps li::before {
+  content:counter(activation-step); display:grid; place-items:center; width:26px; height:26px;
+  border-radius:50%; background:var(--act-soft); font-family:Arial,sans-serif;
+}
+.activation-steps li:not(:last-child)::after {
+  content:''; height:1px; background:var(--act-line); width:clamp(18px,5vw,44px); margin:0 12px;
+}
+.activation-steps li[aria-current=step] { color:var(--act-primary); font-weight:600; }
+.activation-steps li[aria-current=step]::before { background:#2874b1; color:white; }
+.activation-steps li:has(~ [aria-current=step])::before { content:'✓'; color:var(--act-primary); background:var(--act-badge); }
+#activation-choice-title {
+  font-size:20px; font-weight:600; color:var(--act-text); margin:0 0 15px;
+  line-height:1.45; outline:none; scroll-margin-top:80px;
+}
+#activation-choice-notice {
+  display:flex; align-items:center; gap:9px; padding:11px 15px; margin:0 0 16px;
+  line-height:1.55; font-size:16px; background:var(--act-hint-bg); color:var(--act-hint);
+  border-left:3px solid #e7a334; overflow-wrap:anywhere;
+}
+#activation-choice-notice.is-selected {
+  background:var(--act-badge); color:var(--act-primary); border-color:var(--act-edge);
+}
+#activation-choice-notice strong { color:inherit; font-weight:600; }
+.sms-activation .activation-icon {
+  display:block; flex-shrink:0; width:21px; height:21px; fill:none; stroke:currentColor;
+  stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+}
+#activation-candidates { display:grid; gap:12px; padding:0; border:none; margin:0; min-width:0; }
+.sms-activation :is(.activation-candidate,.activation-profile) {
+  box-sizing:border-box; position:relative; display:flex; flex-direction:row; align-items:center;
+  gap:16px; margin:0; padding:17px 18px; border-radius:4px; border:1px solid var(--act-line);
+  min-width:0; line-height:1.5; font-size:16px; font-weight:400; color:var(--act-text);
+}
+.sms-activation .activation-candidate { cursor:pointer; transition:border-color .14s, background-color .14s; }
+.sms-activation .activation-candidate:hover { border-color:var(--act-edge); }
+.sms-activation .activation-candidate input[type=radio] {
+  margin:0; position:absolute; width:1px; height:1px; opacity:0; top:50%; left:0;
+}
+.sms-activation .activation-candidate:has(input:focus-visible),
+#activation-selection-form .button:focus-visible { outline:3px solid var(--act-primary); outline-offset:3px; }
+.sms-activation .activation-candidate:has(input:checked) {
+  background:var(--act-tint); border-color:var(--act-edge); box-shadow:inset 0 0 0 1px var(--act-edge);
+}
+.sms-activation .activation-profile { padding:21px 22px; background:var(--act-tint); border-color:var(--act-line); }
+#activation-selected .activation-profile { padding:14px 17px; margin-bottom:22px; }
+.activation-cap {
+  align-self:flex-start; flex-shrink:0; display:grid; place-items:center; margin-top:2px;
+  width:54px; height:54px; border-radius:50%; background:var(--act-badge); color:var(--act-primary);
+}
+.activation-cap .activation-icon { width:32px; height:32px; }
+.activation-student-info { color:var(--act-text); display:grid; flex:1; min-width:0; gap:4px; overflow-wrap:anywhere; }
+.activation-student-name { display:flex; align-items:center; gap:11px; font-size:21px; font-weight:600; margin-bottom:2px; }
+.activation-student-status {
+  flex-shrink:0; padding:1px 7px; font-size:13px; font-weight:400; border-radius:3px;
+  color:var(--act-muted); background:var(--act-soft);
+}
+.activation-profile .activation-student-status,.activation-candidate:has(input:checked) .activation-student-status {
+  color:var(--act-primary); background:var(--act-badge);
+}
+.activation-school { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 11px; font-weight:500; font-size:17px; }
+.activation-school span+span::before { content:''; display:inline-block; margin-right:11px; height:14px; border-left:1px solid var(--act-line); }
+.activation-basic-field,.activation-extra { display:flex; align-items:baseline; gap:9px; font-size:15px; line-height:1.6; color:var(--act-muted); }
+.activation-basic-label { flex-shrink:0; font-size:15px; color:var(--act-muted); }
+#activation-candidates .activation-profile .activation-student-info { gap:7px; }
+#activation-candidates .activation-profile .activation-student-name { font-size:23px; }
+#activation-candidates .activation-profile .activation-basic-field { color:var(--act-text); font-size:17px; gap:18px; }
+.activation-pick { flex:none; width:144px; }
+.activation-choose,.activation-chosen {
+  box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:7px;
+  min-height:44px; border:1px solid currentColor; border-radius:999px;
+  color:var(--act-primary); font-size:16px; font-weight:500;
+}
+.activation-chosen { display:none; font-size:17px; border-color:transparent; font-weight:600; }
+.activation-chosen .activation-icon { box-sizing:border-box; background:#2874b1; color:white; padding:3px; border-radius:50%; width:24px; height:24px; stroke-width:2.6; }
+.activation-candidate input:checked ~ .activation-pick .activation-choose { display:none; }
+.activation-candidate input:checked ~ .activation-pick .activation-chosen { display:flex; }
+#activation-selection-form .activation-actions { margin-top:25px; justify-content:space-between; align-items:center; }
+#activation-selection-form .button {
+  margin:0; display:inline-flex; align-items:center; justify-content:center; gap:10px;
+  font-size:16px; line-height:1.4; min-height:46px; height:auto; padding:10px 22px;
+}
+#activation-selection-form #activation-search-back { background:var(--act-soft); color:var(--act-muted); }
+#activation-selection-form #activation-select { min-width:208px; font-weight:600; }
+#activation-selection-form #activation-select:disabled {
+  background:var(--act-soft); border-color:var(--act-line); color:var(--act-muted); box-shadow:none; opacity:1; cursor:not-allowed; font-weight:400;
+}
+@media (max-width:700px) {
+  .sms-activation { margin:8px auto; }
+  .sms-activation .section__header { padding:19px 17px 0; }
+  .sms-activation .section__body { padding:17px 17px 21px; }
+  .sms-activation .activation-steps { padding-bottom:17px; margin-bottom:18px; }
+  .activation-steps li { position:relative; flex:1; flex-direction:column; gap:5px; font-size:13px; }
+  .activation-steps li:not(:last-child)::after { position:absolute; top:13px; left:calc(50% + 18px); width:calc(100% - 36px); margin:0; }
+  #activation-choice-title { font-size:19px; margin-bottom:12px; }
+  #activation-choice-notice { align-items:flex-start; font-size:15px; padding:10px 11px; gap:7px; margin-bottom:12px; }
+  #activation-choice-notice .activation-icon { margin-top:2px; }
+  .activation-instruction { display:block; }
+  .sms-activation .activation-candidate { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px; padding:14px; }
+  .activation-candidate .activation-cap { display:none; }
+  .activation-candidate .activation-student-info { display:contents; }
+  .activation-candidate .activation-student-info > span { grid-column:1/-1; }
+  .activation-candidate .activation-student-info .activation-student-name { grid-area:1/1/2/2; }
+  .activation-student-name { font-size:19px; gap:7px; }
+  .activation-student-status { font-size:12px; padding:1px 5px; }
+  .activation-school { font-size:16px; margin-top:5px; }
+  .activation-basic-field,.activation-extra { font-size:14px; }
+  .activation-pick { width:auto; grid-area:1/2/2/3; }
+  .activation-choose,.activation-chosen { padding:6px 12px; min-height:38px; min-width:110px; font-size:14px; gap:5px; }
+  .sms-activation .activation-profile { padding:16px; }
+  .activation-profile .activation-cap { position:absolute; top:14px; left:15px; width:40px; height:40px; margin:0; }
+  .activation-profile .activation-cap .activation-icon { width:25px; height:25px; }
+  .activation-profile .activation-student-name { padding-left:50px; min-height:36px; margin-bottom:8px; }
+  #activation-candidates .activation-profile .activation-student-name { font-size:21px; }
+  #activation-candidates .activation-profile .activation-basic-field { font-size:16px; gap:16px; }
+  #activation-selection-form .activation-actions { flex-direction:column-reverse; gap:9px; margin-top:19px; }
+  #activation-selection-form .button { width:100%; padding:10px 12px; }
+  #activation-selection-form #activation-search-back { background:transparent; min-height:40px; padding:5px 12px; font-size:15px; }
+}
+@media (max-width:360px) {
+  .sms-activation .activation-candidate { padding:11px; }
+  .activation-candidate .activation-student-name { flex-wrap:wrap; font-size:18px; }
 }

@@ -1,7 +1,7 @@
 {% extends "layout/basic.html" %}
 {% block content %}
 <link rel="stylesheet" href="/sms-addon/controls.css?v=ui-20261212-r1">
-<link rel="stylesheet" href="/sms-addon/activation.css?v=ui-20261212-r1">
+<link rel="stylesheet" href="/sms-addon/activation.css?v=activation-20261215">
 <div class="row"><main class="columns"><section id="sms-activation" class="section visible sms-activation" data-enabled="{{ '1' if smsActivationEnabled and not smsActivationPreview else '0' }}">
   <header class="section__header"><h1 class="section__title">账号激活</h1></header>
   <div class="section__body">
@@ -12,14 +12,17 @@
     <div id="activation-unavailable" {% if smsActivationEnabled or smsActivationPreview %}hidden{% endif %}>账号激活尚未开放，请联系教务。<a href="?preview=1">预览激活流程</a></div>
     <form id="activation-student-form" {% if not smsActivationEnabled and not smsActivationPreview %}hidden{% endif %}>
       <label class="activation-field">学生姓名<input id="activation-name" class="textbox" type="text" autocomplete="off" maxlength="80" required></label>
+      {% if smsActivationPreview %}<label class="activation-field">查找结果<select id="activation-preview-results" class="select"><option value="one">仅一名学生</option><option value="many">两名同名学生</option></select></label>{% endif %}
       <div class="activation-actions"><button id="activation-search" type="submit" class="primary rounded button">查找学生档案</button></div>
     </form>
     <form id="activation-selection-form" hidden>
-      <fieldset id="activation-candidates" class="activation-candidates"><legend>选择学生档案</legend></fieldset>
-      <div class="activation-actions"><button id="activation-search-back" type="button" class="rounded button">重新查找</button><button id="activation-select" type="submit" class="primary rounded button" disabled>验证手机号</button></div>
+      <h2 id="activation-choice-title" tabindex="-1">请选择您的孩子</h2>
+      <div id="activation-choice-notice" role="status" aria-atomic="true" hidden></div>
+      <fieldset id="activation-candidates" class="activation-candidates" aria-labelledby="activation-choice-title"></fieldset>
+      <div class="activation-actions"><button id="activation-search-back" type="button" class="rounded button">重新查找</button><button id="activation-select" type="submit" class="primary rounded button" disabled>请先选择学生</button></div>
     </form>
     <form id="activation-phone-form" hidden>
-      <div id="activation-selected" class="activation-identity"></div>
+      <div id="activation-selected"></div>
       {% if smsActivationPreview %}<label class="activation-field">预览场景<select id="activation-preview-account" class="select"><option value="new">新手机号 · 激活池中账号</option><option value="existing">已绑定手机号 · 关联原账号</option></select></label>{% endif %}
       <label class="activation-field">手机号<input id="activation-phone" class="textbox" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" required></label>
       <div class="activation-code-row"><label class="activation-field">短信验证码<input id="activation-code" class="textbox" type="text" autocomplete="one-time-code" inputmode="numeric" minlength="4" maxlength="8" required></label><button id="activation-send" type="button" class="rounded button">获取验证码</button></div>
@@ -37,10 +40,10 @@
     <div id="activation-result" hidden><h2 id="activation-result-title"></h2><p id="activation-result-text" role="status"></p><a id="activation-login" class="primary rounded button" href="{{ url('user_login') }}">前往登录</a></div>
   </div>
 </section></main></div>
-<script src="/sms-addon/activation-student.js?v=activation-20261210-r6" defer></script>
+<script src="/sms-addon/activation-student.js?v=activation-20261215" defer></script>
 {% if smsActivationPreview %}
-<script src="/sms-addon/activation-preview.js?v=activation-20261210-r6" defer></script>
+<script src="/sms-addon/activation-preview.js?v=activation-20261215" defer></script>
 {% else %}
-<script src="/sms-addon/activation.js?v=activation-20261212" defer></script>
+<script src="/sms-addon/activation.js?v=activation-20261215" defer></script>
 {% endif %}
 {% endblock %}

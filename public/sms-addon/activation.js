@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
 (()=>{
  const root=document.getElementById('sms-activation');if(!root||root.dataset.enabled!=='1')return;
- const $=id=>document.getElementById('activation-'+id);let id=sessionStorage.getItem('sms-activation-id'),selection,view,nameVersion=0,validName=false,submitting=false,timer;
+ const $=id=>document.getElementById('activation-'+id);let id=sessionStorage.getItem('sms-activation-id'),view,challengeVersion=0,nameVersion=0,validName=false,submitting=false,timer;
  const forms=['student-form','selection-form','phone-form','confirm-form','result'];
  function screen(key,n){for(const form of forms)$(form).hidden=form!==key;for(const[i,li]of root.querySelectorAll('.activation-steps li').entries())if(i===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');$('error').hidden=true;$('active').hidden=true;}
  const showError=e=>{const n=$('error');n.textContent=e.message;n.hidden=false;};
@@ -21,12 +21,9 @@
   $('existing').hidden=!data.existing||data.resuming;$('existing').textContent=data.existing?`此手机号已绑定账号 ${data.currentUsername}，确认后将学生档案、班级和学习记录关联至该账号。`:'';
   $('username').value=data.username;$('username').readOnly=!!data.resuming;$('password-choice').hidden=data.passwordRequired;$('change-password').checked=false;$('acknowledge').checked=false;passwordFields();await checkName();
  }
- function clearChallenge(){clearTimeout(timer);id=null;view=null;validName=false;nameVersion++;sessionStorage.removeItem('sms-activation-id');$('verify').disabled=true;$('code').value='';$('password').value=$('password-verify').value='';}
- function restart(){clearChallenge();selection=null;screen('student-form',0);}
- function showSelection(candidates){$('candidates').replaceChildren();const legend=document.createElement('legend');legend.textContent='选择学生档案';$('candidates').append(legend);$('select').disabled=true;
-  for(const item of candidates){const label=document.createElement('label');label.className='activation-candidate';const radio=document.createElement('input');radio.type='radio';radio.name='activation-student';radio.required=true;const info=window.SmsActivationStudentCard(item);label.append(radio,info);radio.addEventListener('change',()=>{selection=item;$('select').disabled=false;});$('candidates').append(label);}
-  screen('selection-form',0);
- }
+ function clearChallenge(){challengeVersion++;clearTimeout(timer);id=null;view=null;validName=false;nameVersion++;sessionStorage.removeItem('sms-activation-id');$('verify').disabled=true;$('code').value='';$('password').value=$('password-verify').value='';}
+ const picker=window.SmsActivationPicker(screen,clearChallenge,restart);
+ function restart(){clearChallenge();picker.reset();screen('student-form',0);$('name').focus();}
  function showActive(usernames,hasPending){
   const notice=$('active');notice.replaceChildren();
   if(hasPending||usernames.length>1)notice.append('查到同名学生，请核对用户名。');
@@ -43,21 +40,39 @@
    const {candidates,activeUsernames=[]}=await api('lookup',{name});
    if(name!==$('name').value)return;
    if(!candidates.length&&!activeUsernames.length)throw Error('未找到该姓名的待激活档案，请核对姓名或联系教务');
-   if(candidates.length)showSelection(candidates);
+   if(candidates.length)picker.show(candidates,activeUsernames.length>0);
    if(activeUsernames.length)showActive(activeUsernames,candidates.length>0);
   }catch(e){if(name===$('name').value)showError(e);}finally{$('search').disabled=false;}
  });
- $('selection-form').addEventListener('submit',e=>{e.preventDefault();if(!selection)return;clearChallenge();$('selected').textContent=[selection.name,...selection.classes].join(' · ');screen('phone-form',1);$('phone').focus();});
- $('search-back').addEventListener('click',restart);$('student-back').addEventListener('click',restart);
  $('acknowledge').addEventListener('change',updateConfirm);
- $('back').addEventListener('click',()=>{clearChallenge();if(selection)screen('phone-form',1);else restart();});$('change-password').addEventListener('change',passwordFields);
- $('phone').addEventListener('input',()=>{if(id)clearChallenge();});
+ $('back').addEventListener('click',()=>{clearChallenge();if(picker.selection)screen('phone-form',1);else restart();});$('change-password').addEventListener('change',passwordFields);
+ $('phone').addEventListener('input',()=>{clearChallenge();});
  for(const form of forms.slice(0,4).map($))form.addEventListener('click',e=>{if(e.target.closest('button[type=submit]'))e.stopPropagation();});
  $('username').addEventListener('input',()=>{validName=false;nameVersion++;updateConfirm();clearTimeout(timer);timer=setTimeout(checkName,300);});
- $('send').addEventListener('click',async()=>{const button=$('send');if(!selection){restart();return;}if(!$('phone').reportValidity())return;button.disabled=true;$('error').hidden=true;
-  try{const r=await api('send',{phone:$('phone').value,selection:selection.selection});id=r.id;sessionStorage.setItem('sms-activation-id',id);$('verify').disabled=false;$('code').focus();let left=60;button.textContent=`${left} 秒后重发`;const interval=setInterval(()=>{left--;button.textContent=left?`${left} 秒后重发`:'重新发送';if(!left){clearInterval(interval);button.disabled=false;}},1000);}catch(e){button.disabled=false;showError(e);}
+ $('send').addEventListener('click',async()=>{
+  const button=$('send'),selection=picker.selection;
+  if(!selection){restart();return;}
+  if(!$('phone').reportValidity())return;
+  const request=challengeVersion;
+  button.disabled=true;$('error').hidden=true;
+  try{
+   const r=await api('send',{phone:$('phone').value,selection:selection.selection});
+   if(request!==challengeVersion){button.disabled=false;return;}
+   id=r.id;sessionStorage.setItem('sms-activation-id',id);$('verify').disabled=false;$('code').focus();
+   let left=60;button.textContent=`${left} 秒后重发`;
+   const interval=setInterval(()=>{left--;button.textContent=left?`${left} 秒后重发`:'重新发送';if(!left){clearInterval(interval);button.disabled=false;}},1000);
+  }catch(e){button.disabled=false;if(request===challengeVersion)showError(e);}
  });
- $('phone-form').addEventListener('submit',async e=>{e.preventDefault();$('verify').disabled=true;$('error').hidden=true;try{await draw(await api('verify',{id,code:$('code').value}));}catch(e){showError(e);}finally{$('verify').disabled=!id;}});
+ $('phone-form').addEventListener('submit',async e=>{
+  e.preventDefault();if(!id)return;
+  const request=challengeVersion;
+  $('verify').disabled=true;$('error').hidden=true;
+  try{
+   const data=await api('verify',{id,code:$('code').value});
+   if(request===challengeVersion)await draw(data);
+  }catch(e){if(request===challengeVersion)showError(e);}
+  finally{if(request===challengeVersion)$('verify').disabled=!id;}
+ });
  $('confirm-form').addEventListener('submit',async e=>{e.preventDefault();if(!validName||submitting)return;submitting=true;updateConfirm();$('error').hidden=true;
   try{await draw(await api('confirm',{id,username:$('username').value,password:$('password').disabled?'':$('password').value,verifyPassword:$('password-verify').disabled?'':$('password-verify').value,acknowledge:$('acknowledge').checked}));$('password').value=$('password-verify').value='';}catch(e){showError(e);}finally{submitting=false;updateConfirm();}
  });
