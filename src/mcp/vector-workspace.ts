@@ -276,7 +276,7 @@ export function workspaceVector(a: Access): Record<string, Tool> {
     ),
     vector_import_commit: jobs.change(
       create,
-      '确认导入或升级向量题包，保留原题提交记录',
+      '导入或升级向量题包，保留原题提交记录',
       { jobId, confirmedSkips: arr(num('按预检顺序列出跳过行 index', 0), 5000, 0) },
       ['jobId'],
       async (u, b, g) => {

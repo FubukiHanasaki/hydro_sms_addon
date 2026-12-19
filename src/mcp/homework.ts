@@ -16,7 +16,7 @@ const fields={
   title:str('作业标题',100),content:str('Markdown 作业说明',50000),
   pids:arr(num('本子域题目数字 ID'),100),
   assign:arr(group,100,0),
-  beginAt:str('开始时间，带时区 ISO 8601。新建时省略表示确认后立即开始',40),
+  beginAt:str('开始时间，带时区 ISO 8601。新建时省略表示创建后立即开始',40),
   deadline:str('正常截止时间，带时区 ISO 8601。修改时默认保留原补交时长',40),
   endAt:str('最终截止时间，带时区 ISO 8601。与正常截止相同表示不允许补交',40),
   penalties:arr(obj({afterHours:num('逾期满几小时生效',0,87600),percent:num('保留分数百分比',0,100)},
@@ -123,7 +123,7 @@ export function homeworkTools(a:Access):Record<string,Tool>{
     }
     const title=b.title?.trim()??t.title,content=b.content??t.content;
     const payload={title,content,pids,assign,beginAt,penaltySince,endAt,penaltyRules};
-    const summary={...reference,title,content,assignedTo:selection(payload),beginAt:beginAt??'确认后立即开始',
+    const summary={...reference,title,content,assignedTo:selection(payload),beginAt:beginAt??'创建后立即开始',
       deadline:penaltySince,endAt,penalties:penaltyList(penaltyRules),...(b.pids?{problems}:{pids}),
       ...t?{before:metadata(t)}:{},previousHash:digest(JSON.stringify([t,payload,problems,assignedGroups]))};
     return {payload,summary};

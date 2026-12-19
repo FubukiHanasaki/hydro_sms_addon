@@ -53,7 +53,7 @@ export function vectorTools(a: Access) {
       ensure(solution === undefined || !solutionFileId, '题解文本与题解文件只能提供一份');
       ensure(
         semantic || (!solution && !solutionFileId),
-        '题解仅用于语义查重。确认可发送至外部编码服务后，请设置 semantic=true',
+        '题解仅用于语义查重。设置 semantic=true 会将题面及题解发送到站点配置的外部编码服务',
       );
       payload = {
         statement: statementFileId ? await textFile(g, statementFileId) : statement,
@@ -197,7 +197,7 @@ export function vectorTools(a: Access) {
       },
       [],
       (u, args, g) => duplicates(u, g, args),
-      '提供 statement 或 statementFileId，在授权域的新版向量题库中查重，含隐藏题的匹配摘要，最多返回 10 条。默认仅核对原文。确认允许外发后才能设 semantic=true 比较题意和可选题解。',
+      '提供 statement 或 statementFileId，在授权域的新版向量题库中查重，含隐藏题的匹配摘要，最多返回 10 条。默认仅核对原文。设置 semantic=true 会将题面和可选题解发送到站点配置的外部编码服务进行语义比较。',
     ),
     available,
     openWorld: true,

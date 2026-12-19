@@ -91,7 +91,7 @@ export function createRegistry(access:Access,s:Services){
         }
         return trimProfile(await students.update(actor,b.id,{version:b.version,basic:{...row.basic,...b.changes}}));
       }},
-    students_import:{area:'students',title:'批量导入学生',description:'按姓名和基本资料预览批量建档，自动跳过未选行。需要全局授权。',scope:'global',permission:'students.import',write:true,
+    students_import:{area:'students',title:'批量导入学生',description:'按姓名和基本资料批量建档，自动跳过未选行。需要全局授权。',scope:'global',permission:'students.import',write:true,
       schema:obj({rows:arr(basic,200)},['rows']),async preview(actor,b){
         const p=await studentImport.preview(actor,{filename:'Agent.csv',headers:[...BASIC_FIELDS],mapping:Object.fromEntries(BASIC_FIELDS.map((k,i)=>[k,i])),
           rows:b.rows.map((r:any,i:number)=>({row:i+2,errors:[],values:BASIC_FIELDS.map(k=>r[k]??'')}))});

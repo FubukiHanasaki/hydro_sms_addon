@@ -6,7 +6,9 @@ FubukiHanasaki · Hydro SMS 0.3.0
 
 在 /sms/agent 编辑本人的现有授权，选中目标域、所需模块和「允许写入」。旧令牌不会自动获得新增模块。保存后让客户端重新获取 tools/list。授权页按账号权限、模块、班级范围和读写模式过滤工具，执行前仍会核对实际业务权限、资源归属及 Hydro 权限。执行全局操作需要「账号有权访问的全部范围」及对应全局业务权限。
 
-收到 state=pending 后核对授权页的申请内容。可以勾选多项再点「确认所选」。页面按提交先后执行，遇错停止，前面完成的变更会保留。不同申请之间没有事务保证。涉及同一资源的连续修改，请等上一项成功后再读取最新状态并申请。10 分钟内用原客户端调用 agent_status 并传 requestId 可查执行结果。审批后再用返回的编号串接下一步。网络中断时先查询结果，避免重复建赛和重复提交。
+已有写入授权覆盖的非删除操作会直接执行。从调用结果读取编号和状态。网络中断时先查实际数据，避免重复建赛或提交。
+
+删除类操作返回 `state=pending`。本人可在授权页确认或驳回。批量确认按顺序执行，遇错停止，已经完成的操作会保留。永久删除空子域需单独确认。10 分钟内可用原客户端调用 `agent_status` 并传 `requestId` 查询删除结果。
 
 | 任务 | 建议勾选的模块 | 常用工具 |
 | --- | --- | --- |
@@ -35,7 +37,7 @@ FubukiHanasaki · Hydro SMS 0.3.0
 {"domainId":"system","statement":"给定两个整数，求它们的和。"}
 ```
 
-3. 确认可以将本次输入发送到站点配置的外部编码服务后，设置 `semantic=true`。省略 `solution` 只比较题意，附上题解可同时比较解法。编码服务异常时返回错误，原文查重仍可单独使用。
+3. 设置 `semantic=true` 将本次输入发送到站点配置的外部编码服务。省略 `solution` 只比较题意，附上题解可同时比较解法。编码服务异常时返回错误，原文查重仍可单独使用。
 
 ```json
 {"domainId":"system","statement":"给定两个整数，求它们的和。","semantic":true,"solution":"读入两个整数并输出它们的和。"}
@@ -68,7 +70,7 @@ node .\scripts\mcp-file.mjs download '导出工具返回的文件编号' 'D:\成
 
 ## 从四题压缩包到定时公开的模拟赛
 
-1. **导入隐藏草稿**。每题放一个目录，包含 problem.yaml、problem.md 或 problem_zh.md、testdata/ 和可选的 additional_file/。用 problem_import 传 domainId、fileId，一批最多 500 题，仍受包大小和文件总数限制。默认隐藏并使用当前作者、清空历史统计。需要直接发布时显式传 hidden=false。插件管理员同时拥有原生编辑权限后，可用 keepOwner、keepStats 保留原域作者与历史统计。确认后从 agent_status.result.pids 读取新数字题号。
+1. **导入隐藏草稿**。每题放一个目录，包含 problem.yaml、problem.md 或 problem_zh.md、testdata/ 和可选的 additional_file/。用 problem_import 传 domainId、fileId，一批最多 500 题，仍受包大小和文件总数限制。默认隐藏并使用当前作者、清空历史统计。需要直接发布时显式传 hidden=false。插件管理员同时拥有原生编辑权限后，可用 keepOwner、keepStats 保留原域作者与历史统计。从返回的 `pids` 读取新数字题号。
 2. **核对和补数据**。用 problem_data 检查题面、文件、config 和 parsed.count。problem_files 的 kind 用 testdata 或 additional_file，单文件传 fileId，压缩包再加 unzip=true。展开后按文件名合并。覆盖需要 replace=true。rename 和 remove 可与完整的 configYaml 一起提交。problem_download 支持下载指定文件。引用题请在源域操作。
 3. **试跑和验题**。judge_languages 列出语言 ID。judge_trial 的 mode=verify 按测试数据验题，pretest 另传 input 字符串数组，generate 另传数据区里的 generator 和 standard 文件名。生成数据会修改数据区。用回执 rid 调 judge_detail 跟踪结果。排队中不能视为已通过。建议分别提交标程和预期错误解，实际判题依赖运行中的 HydroJudge。practice_submit 会计入本人普通练习统计。
 4. **组卷**。用 paper_create 指定题目顺序和分值，或用 cloneFrom 克隆同域试卷。默认为隐藏。用 paper_get 复核，paper_edit 修改试卷或关联已有比赛。限时公开用 visibility=until 和 visibleAt。公开时默认参赛需要没有邀请码和分组限制。默认资格与正式提交人数分开统计。比赛公开与题库公开是两个独立开关。
@@ -115,28 +117,28 @@ subtasks:
 ## 教学、批量操作和边界
 
 - 上传学生表后，用 student_import_columns 查看识别结果。student_import 可用 columns 数组指定 key 和从零开始的 index，配合 skipRows 和 allowNewRows 解决同名行。联系方式和内部备注需要专门授权。通过 student_import_history 查询，student_import_resume 用于继续本人中断的正式批次。
-- schedule_import 先看冲突，核对后再确认。attendance_import 只返回匹配结果，需要将核对过的完整名单交给 course_save。跨班候选、报表和批量操作各自受账号权限约束。
+- schedule_import 会校验冲突并直接导入。attendance_import 只返回匹配结果，需要将核对过的完整名单交给 course_save。跨班候选、报表和批量操作各自受账号权限约束。
 - 训练节点按先修顺序排列，包含 _id、title、requireNids 和 pids。创建训练需作业创建与修改权限及原生训练权限。向量工具需同时更新并启用独立的 hydro-vector-bank 插件、配置目标域和后端。未安装时不列出 vector_*，不会影响普通题库。
-- 账号创建使用服务端随机密码，Agent 无法读取。首次使用前通过网页单独设置密码。账号授权、登录、短信、密码管理、系统运行管理和审批仍由本人处理。站内消息发送、发帖和启停账号都需本人确认。普通学生不能签发教务令牌，个人操作只以持有授权的本人身份执行。不提供代学生参赛、提交作业或赛后订正。
-- 申请和文件并非跨服务事务。替换、删除或导入发生异常时，先查申请状态和实际文件、批次、成绩，确定剩余步骤再继续。请勿在普通消息中粘贴令牌、测试数据或个人隐私。
+- 账号创建使用服务端随机密码，Agent 无法读取。首次使用前通过网页单独设置密码。账号授权、登录、短信、密码管理、系统运行管理和审批仍由本人处理。站内消息发送、发帖和启停账号在授权范围内直接执行。普通学生不能签发教务令牌，个人操作只以持有授权的本人身份执行。不提供代学生参赛、提交作业或赛后订正。
+- 跨服务操作不保证整体回滚。替换、删除或导入发生异常时，先查执行状态和实际文件、批次、成绩，确定剩余步骤再继续。请勿在普通消息中粘贴令牌、测试数据或个人隐私。
 
 ## 向量题包的导入与升级
 
-1. 用 `vector_migration` 查看适配现状，按 `status` 和 `q` 筛选。调用 `vector_migration_export`，指定 `format=csv` 或 `zip`，默认筛选待处理题。ZIP 会排除已就绪的题目。本人确认后，用 `agent_status` 查询回执中的 `fileId`。
+1. 用 `vector_migration` 查看适配现状，按 `status` 和 `q` 筛选。调用 `vector_migration_export`，指定 `format=csv` 或 `zip`，默认筛选待处理题。ZIP 会排除已就绪的题目。直接读取回执中的 `fileId`。
 2. 上传新版 ZIP，调用 `vector_import_preview` 并指定 `mode=vector` 新建或 `mode=upgrade` 原题升级。新建默认隐藏。预检只生成暂存任务，用同一授权、原域和返回的 `jobId` 查询 `vector_import_status`。升级中遇到 `statementChanged=true` 时，用 `vector_import_diff` 传任务号和对应的 `index` 对照题面。
-3. 核对错误与跳过行，提交 `vector_import_commit`。有跳过行时须按预检顺序传全部跳过行的 `index` 到 `confirmedSkips`。本人核对后执行。此时任务可能仍在运行，用 `vector_import_status` 持续核对成功数和逐题错误。
-4. 用 `vector_audit` 传原生数字题号检查材料。需要同步时申请 `vector_index_sync` 并用 `vector_index_status` 复核。预检、任务状态、差异和提交均受授权版本和任务有效期限制。
+3. 核对错误与跳过行，提交 `vector_import_commit`。有跳过行时须按预检顺序传全部跳过行的 `index` 到 `confirmedSkips`。提交后任务可能仍在运行，用 `vector_import_status` 持续核对成功数和逐题错误。
+4. 用 `vector_audit` 传原生数字题号检查材料。需要同步时调用 `vector_index_sync` 并用 `vector_index_status` 复核。预检、任务状态、差异和提交均受授权版本和任务有效期限制。
 
 ## 组卷、在线提交与归档
 
-- `paper_create` 或 `paper_edit` 的 `autoHide=true` 需要题目管理和原生编辑题目权限。确认后立即隐藏试卷原题，结束、换题或关闭联动后按记录恢复。服务运行时每 15 秒检查，重启后继续。多场联动共用的题在最后一场结束后恢复。之前已由 Hydro 原生定时任务接管的旧赛没有原始可见性记录，保留原生任务的恢复规则。
+- `paper_create` 或 `paper_edit` 的 `autoHide=true` 需要题目管理和原生编辑题目权限。执行后立即隐藏试卷原题，结束、换题或关闭联动后按记录恢复。服务运行时每 15 秒检查，重启后继续。多场联动共用的题在最后一场结束后恢复。之前已由 Hydro 原生定时任务接管的旧赛没有原始可见性记录，保留原生任务的恢复规则。
 - `contest_participate` 传比赛 ID 和 `action`。报名后用 `start` 开始个人计时，`subscribe` 或 `unsubscribe` 调整订阅，`clarification` 传 `content` 和可选题号 `subject`，`print` 传正文或文件，`early_end` 提前结束本人的比赛。管理员用 `contest_print_allocate` 领取已预览的打印任务，回执含正文文件编号。
-- `personal_submit` 必须传入 `pid` 和 `context`。普通练习用 `practice`，比赛用 `contest` 加 `contestId`，作业用 `homework` 加 `homeworkId`，赛后订正用 `correction` 加 `contestId`。正文 `code` 和上传编号 `fileId` 二选一。编程题指定 `lang`。审批时仍须满足参赛或领取状态、个人时限等条件。比赛规则可能只返回比赛编号。题目挑战用 `personal_challenge` 指定目标提交 `rid` 和输入 `input`。
-- `judge_rejudge_problem` 会重评该题的有效提交。含比赛或作业时，还会核验管理范围。已替换、已删除比赛的记录可能阻止整题重评。赛后通过 `contest_code_download` 或 `homework_code_download` 申请源码 ZIP，默认导出计分记录，`all=true` 导出全部参赛提交。本人确认后用回执中的 `fileId` 下载。榜单 PNG 依赖服务器可用的中文字体，建议安装 Noto Sans CJK。
+- `personal_submit` 必须传入 `pid` 和 `context`。普通练习用 `practice`，比赛用 `contest` 加 `contestId`，作业用 `homework` 加 `homeworkId`，赛后订正用 `correction` 加 `contestId`。正文 `code` 和上传编号 `fileId` 二选一。编程题指定 `lang`。提交时须满足参赛或领取状态、个人时限等条件。比赛规则可能只返回比赛编号。题目挑战用 `personal_challenge` 指定目标提交 `rid` 和输入 `input`。
+- `judge_rejudge_problem` 会重评该题的有效提交。含比赛或作业时，还会核验管理范围。已替换、已删除比赛的记录可能阻止整题重评。赛后通过 `contest_code_download` 或 `homework_code_download` 导出源码 ZIP，默认导出计分记录，`all=true` 导出全部参赛提交。用回执中的 `fileId` 下载。榜单 PNG 依赖服务器可用的中文字体，建议安装 Noto Sans CJK。
 
 ## 子域和个人空间
 
 - `domain_settings` 返回原生组、角色及加入设置。用 `domain_group` 保存完整成员列表，空数组表示清空。自定义角色从默认权限创建，只允许普通成员与不超过默认权限的自定义角色互转。分配班级、任课教师和教务权限仍按教务规则管理。
 - `domain_join_settings` 的 `mode` 为 `closed`、`open` 或 `code`。设置邀请码时传 `invitation`。不返回原码。原生自助加入入口仍受本站教务插件限制。导入或分配学生请使用班级成员工具。
 - 永久删除只支持空子域。所有者须同时是插件管理员，先在 Hydro 账号安全页完成二次验证，再单独确认 `domain_delete`。有成员、教学记录或题目时请先归档。个人收藏和管理页置顶相互独立。
-- `profile_update` 只更新普通个人资料，清空字段使用 `clear`。本人网盘与 MCP 暂存分开管理。网盘上传后可能通过原站链接访问。网盘导出需确认，原始文件不会随授权过期删除。
+- `profile_update` 只更新普通个人资料，清空字段使用 `clear`。本人网盘与 MCP 暂存分开管理。网盘上传后可能通过原站链接访问。网盘导出直接执行，原始文件不会随授权过期删除。

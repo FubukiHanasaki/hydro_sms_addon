@@ -38,6 +38,26 @@ export interface Tool {
   area:Area; title:string; description:string; permission:string; schema:Schema;
   scope:'domain'|'global'|'list'; modules?:Area[]; available?:()=>boolean; openWorld?:boolean; requiresAny?:string[]; write?:boolean; preview?:Run; reject?:Run; run:Run;
 }
+// The same rule drives both discovery and dispatch. A mixed tool only queues
+// the specific deletion branch, including requests that also upload files.
+function deletionRule(name:string,t:Tool):((args:Args)=>boolean)|undefined {
+  if(!t.write)return;
+  if(name.endsWith('_delete'))return ()=>true;
+  const fields=t.schema.properties;
+  const actions:string[]|undefined=fields.action?.enum;
+  if(actions?.some(action=>/^delete(?:_|$)/.test(action)))return b=>/^delete(?:_|$)/.test(b.action);
+  if(fields.remove)return b=>b.remove===true||(Array.isArray(b.remove)&&b.remove.length>0);
+  if(name==='class_bulletin')return b=>b.clear===true;
+  if(name==='class_membership')return b=>b.joined===false;
+}
+function writeReceipt(result:any){
+  const receipt:Record<string,any>={};
+  if(Array.isArray(result?.pids)&&result.pids.every(Number.isSafeInteger))receipt.pids=result.pids;
+  for(const key of ['id','uid','count','added','skipped','pid','contestId','homeworkId','fileId','rid','trainingId','runId','version','state','status','saved','published','deleted','done']){
+    if(['number','string','boolean'].includes(typeof result?.[key]))receipt[key]=result[key];
+  }
+  return receipt;
+}
 // Business services return their own approval tickets and version digests.
 function publicSummary(tool:string,summary:Args){
   const {previewToken,previousHash,internalTicket,...rest}=summary;
@@ -74,8 +94,11 @@ export class Registry {
       if(domains && !domains.some(id=>inScope(g,id)&&(scope===null||scope.includes(id))))return null;
       const covers=(code:string)=>scopes[code]===null||scopes[code].some(id=>inScope(g,id)&&(scope===null||scope.includes(id)));
       if(t.scope==='global'?scope!==null:!covers(t.permission)||t.requiresAny&&!t.requiresAny.some(covers))return null;
-      return {name,title:t.title,description:t.description+(t.preview?' 生成待确认操作，需本人在 OJ 的 Agent 授权页确认。':''),
-        inputSchema:t.schema,annotations:{readOnlyHint:!t.write,destructiveHint:!!t.preview,openWorldHint:!!t.openWorld}};
+      const deletion=deletionRule(name,t);
+      const hint=deletion?(name.endsWith('_delete')?' 删除须本人在 OJ 确认。':' 仅删除、移除或清空操作需本人在 OJ 确认，其他操作直接执行。')
+        :t.write?' 授权范围内直接执行。':'';
+      return {name,title:t.title,description:t.description+hint,
+        inputSchema:t.schema,annotations:{readOnlyHint:!t.write,destructiveHint:!!deletion,openWorldHint:!!t.openWorld}};
     });
     return items.filter(Boolean);
   }
@@ -102,7 +125,9 @@ export class Registry {
       }
       await this.access.log(g,safeName,'调用',target);
       const project=(value:any)=>new NameService(this.access.db).project(g.actor,value);
-      if(t.preview){
+      const deleting=deletionRule(name,t)?.(args)??false;
+      if(deleting){
+        ensure(t.preview,'删除操作缺少确认流程',409);
         const count=await this.access.pending.countDocuments({actor:g.actor,state:'pending',expiresAt:{$gt:new Date()}},{limit:30});
         ensure(count<30,'请先处理待确认操作',429);
         const preview=await t.preview(g.actor,args,g);
@@ -117,14 +142,20 @@ export class Registry {
         await this.access.log(g,name,'待确认',target);
         return {state:'pending',requestId:id,expiresAt,confirmUrl:origin()+'/sms/agent',summary:publicSummary(name,summary)};
       }
+      // A service preview may supply a single-use ticket, validation results or
+      // a version fingerprint. Keep it internal for immediately executed writes.
+      const plan=t.preview?await t.preview(g.actor,args,g):undefined;
       if(t.write){
         const now=await this.access.current(g);
         ensure(now.accessHash===g.accessHash,'令牌已变更',401);
       }
-      const result=await project(await t.run(g.actor,args,g));
+      const output=await t.run(g.actor,args,g,plan);
+      // Formerly confirmed calls only exposed a receipt to the client. Keep
+      // browser-only service responses and internal tokens out of MCP.
+      const result=t.preview ? writeReceipt(output) : await project(output);
       if(!t.write)await this.access.current(g);
       await this.access.log(g,name,'成功',target);
-      return result;
+      return t.preview&&!Object.keys(result).length?{done:true}:result;
     }catch(e){
       await this.access.log(g,safeName,'拒绝或失败',target);
       if(e instanceof ImportError)throw new SmsError(e.status,e.message);
@@ -171,11 +202,7 @@ export class Registry {
       ensure(p.expiresAt>new Date(),'确认操作已过期',409);
       const result=await t.run(actor,p.args,g,p.summary);
       // Keep only non-sensitive identifiers for the originating client to poll.
-      const receipt:Record<string,any>={};
-      if(Array.isArray(result?.pids)&&result.pids.every(Number.isSafeInteger))receipt.pids=result.pids;
-      for(const key of ['id','uid','count','added','skipped','pid','contestId','homeworkId','fileId','rid','trainingId','runId','version','state','status','saved','published','deleted','done']){
-        if(['number','string','boolean'].includes(typeof result?.[key]))receipt[key]=result[key];
-      }
+      const receipt=writeReceipt(result);
       await this.access.pending.updateOne({_id:id},{$set:{state:'done',result:receipt},$unset:{args:1,summary:1}});
       await this.access.log(g,p.tool,'执行成功',id);
       return {state:'done',result};

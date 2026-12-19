@@ -148,7 +148,7 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
       schema:obj({uid:num('UID'),page},['uid']),async run(actor,b){
         await native(actor,'system',PERM.PERM_VIEW_RANKING);return rating.visibleHistory(actor,b.uid,b.page);
       }},
-    rating_review:{area:'rating',title:'核验与发布 Rating',description:'仅插件管理员可预览并申请发布或重新结算。',scope:'global',permission:'exams.review',write:true,
+    rating_review:{area:'rating',title:'核验与发布 Rating',description:'核验后直接发布或重新结算，仅插件管理员可调用。',scope:'global',permission:'exams.review',write:true,
       schema:contest(),async preview(actor,b,g){
         await check(actor,b,g);
         const {participants,...preview}=await rating.reviewPreview(actor,b.domainId,b.contestId);return preview;
@@ -264,7 +264,7 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
           problems:Object.fromEntries((m.problems||[]).map((x:any)=>[x.folder,x.pid])),
           files:Object.fromEntries((m.files||[]).map((x:any)=>[x.path,x.include]))},b.language);
       }},
-    offline_submit:{area:'offline',title:'正式导入离线成绩',description:'请先核对预览及覆盖范围，正式确认将导入并开始评测。',scope:'domain',permission:'exams.submit',write:true,
+    offline_submit:{area:'offline',title:'正式导入离线成绩',description:'按指定预览版本直接导入并开始评测，可能覆盖已有成绩。',scope:'domain',permission:'exams.submit',write:true,
       schema:domain({batchId,revision},['batchId','revision']),async preview(actor,b,g){
         const v=await batch(actor,b,g);
         ensure(v.state==='preview'&&v.revision===b.revision&&!v.needsMatch&&!v.rows.some(r=>!r.excluded&&r.errors.length),'预览已变化或存在匹配错误',409);
