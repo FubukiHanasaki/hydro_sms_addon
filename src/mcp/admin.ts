@@ -85,10 +85,14 @@ export function adminTools(a: Access, { accounts, activation, bulk, rating, exam
     activation_enroll: change(
       'accounts.status',
       '停用指定账号并加入激活池',
-      { rows: arr(obj({ uid, name: str('档案名') }, ['uid', 'name']), 500) },
+      { rows: arr(obj({ uid, name: str('档案名'), expectedName: str('表格中的姓名') }, ['uid']), 1000) },
       ['rows'],
       async (u, b) => {
-        const rows = await activation.poolPreview(u, b.rows);
+        const entries = b.rows.map((r: { uid:number; name?: string; expectedName?: string }) => {
+          ensure(!r.name || !r.expectedName || r.name === r.expectedName, '两处姓名不一致');
+          return { uid: r.uid, name: r.name || r.expectedName };
+        });
+        const rows = await activation.poolPreview(u, entries);
         ensure(
           rows.every((r) => !r.error),
           rows.find((r) => r.error)?.error || '名单不可用',
@@ -96,7 +100,7 @@ export function adminTools(a: Access, { accounts, activation, bulk, rating, exam
         return {
           view: { disabledImmediately: b.rows },
           stamp: rows,
-          execute: () => activation.enroll(u, { rows: b.rows, confirmDisable: true }),
+          execute: () => activation.enroll(u, { rows: entries, confirmDisable: true }),
         };
       },
     ),

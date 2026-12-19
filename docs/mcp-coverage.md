@@ -1,48 +1,47 @@
-# Hydro 网页操作与 MCP 支持差异
+# Hydro 网页操作与 MCP 支持对照
 
 FubukiHanasaki · Hydro SMS 0.3.0 · hydro-vector-bank 0.1.0
 
-本次核对了当前工作区的 Hydro 原生网页处理器、学生管理和离线评测接口、向量题库页面及导入管理接口，再对照隔离站点的 `tools/list` 和各工具实际接收的参数。未核对生产环境的额外插件。网页中单纯改变排序、布局或主题的动作不逐一列出。查重做了端到端验证，其余部分按代码和工具定义核对。
+按当前工作区的 Hydro 5.0.7、学生管理插件及向量题库插件核对。隔离站的全授权管理员可见 **211 个工具**，含 184 个内置工具和 27 个可选向量工具。101 个只读，101 个需要本人确认，9 个可在写入授权下直接执行。子域、角色、授权范围及插件配置都会影响实际可用工具。详见[流程和参数](mcp-workflows.md)。
 
-管理员全授权时有 147 个内置工具。启用向量桥接后增加 6 个，主域开启新版原生题库再增加 2 个，共 155 个。实际可见工具取决于插件配置、授权模块、权限范围和读写设置。操作时仍检查 Hydro 权限。需要本人确认的写操作计为已支持。
+## P0　配题、迁移和赛务
 
-## 建议优先补齐的流程
-
-| 顺序 | 网页能完成的操作 | 当前 MCP 能到哪一步 | 还需要手动做什么 |
-| --- | --- | --- | --- |
-| 1 | 把新版向量题包导入或升级到已有题 | 可查重、传文件，`problem_import` 可导入普通 Hydro 草稿 | 在向量导入页预检包、核对冲突和题面差异、确认排除受限行、按原题号升级、查任务结果 |
-| 2 | 找出未适配题目，导出待处理材料，回传后复核 | 可以查原生题目和文件 | 筛选适配状态、导出迁移 CSV 或材料 ZIP、审计单题材料、同步并检查索引状态 |
-| 3 | 整题重评和赛后收集代码 | `judge_manage` 处理单条普通记录，`judge_source` 在授权范围内读取单份源码 | 整题重评、原生比赛或作业代码 ZIP 下载 |
-| 4 | 建赛时自动隐藏题库原题，赛后恢复 | `paper_create`、`paper_edit` 可设置比赛可见性，`problem_metadata` 可单独改题目隐藏状态 | 仍需网页设置原生 autoHide 联动。定时公开比赛与定时恢复题库原题是两件事 |
-
-## 其它差异
-
-| 模块 | 已支持 | 仍缺少或有额外限制 |
+| 任务 | 工具 | 核对事项 |
 | --- | --- | --- |
-| 向量查重 | `vector_duplicate_status`、`vector_duplicate_check`，原文、题意、题意加解法，文本或文件 | 只查令牌覆盖的原生域。外部编码地址、API Key、测试启用和停用由站点管理员在网页操作 |
-| 向量探索 | `vector_search`、`vector_neighbors`、`vector_compare` | 缺工作台完整清单与预设详情、向量题详情及资源、题云投影、关系图、向量证据查看、服务健康状态。一次相似题查询不能替代整张关系图 |
-| 向量训练 | `vector_training`、`vector_plan`、`vector_assign` | 缺向量工作台可选学生列表、个人清单读取与保存。现有清单工具只处理教师安排的清单 |
-| 普通题库 | 草稿、编辑、打标、显隐、共享引用、数据和附件管理、验题 | 普通批量导入每批最多 50 题，创建隐藏草稿，未开放保留原作者及历史统计。删除仅限无关联、无提交的隐藏题。无整批文件下载链接。配置限定支持的评测类型和字段 |
-| 比赛管理 | 组卷、克隆、关联、参赛者、公告、回复澄清、打印状态、气球、解榜和成绩导出 | MCP 限赛前换题、换赛制。未开放参赛者订阅、提前结束、主动提问和申请打印，也缺打印任务领取。榜单有 CSV、XLSX、SVG，未提供网页的 PNG 成图 |
-| 作业与训练 | 布置、延期、领取、进度、训练节点和附件 | 可查询作业分组，仍需网页维护原生用户组。无对应作业或比赛上下文的在线答题提交工具 |
-| 个人练习 | `practice_submit` 提交授权人自己的公开本地编程题 | 不支持引用题、客观题和提交答案题的正式提交、题目挑战、赛后订正。普通学生不能自行签发教务令牌 |
-| 离线赛 | 预览、改匹配、确认覆盖、提交、批次、结果、取消或恢复、题名及 IO | 网页改匹配时可同时传语言，`offline_match` 仅接收映射。需要更改语言时重新预览。10 MiB 以内的包可以传 fileId，直接 Base64 限 5 MiB |
-| 班级与子域 | 新建、更新、归档、置顶、成员身份、名单导入、公告和资料 | 缺公告渲染预览、读取个人置顶顺序、子域加入方式与邀请码管理、原生自定义角色及用户组管理、讨论节点初始化、删除子域 |
-| 学生与教师 | 档案、联系方式、账号绑定、表格导入、补建账号、升年级与撤销 | 学生列表需指定域，缺跨域交互筛选、按学校过滤和筛选选项查询。教师列表缺在职状态筛选。激活池可按行加入，缺网页专用的激活名单文件解析 |
-| 排课与考勤 | 计划、调课、批次冲突、名册维护、课程关联及考勤导入 | `attendance_import` 返回匹配结果，需把核对后的完整名单交给 `course_save`。这一步可以连续调用完成 |
-| 成绩和报表 | Rating 排行、历史、核验、导入、重算及多种教务报表 | 缺公开 Rating 榜、个人 Rating 历史的同版文件导出。班级报表有独立口径。模拟赛关联候选可通过原生比赛列表核对，缺网页专用候选接口 |
-| 题解和讨论 | 可发题解、回复题解、发起或回复题目讨论 | 缺题解及回复修改、删除、赞踩，缺非题目板块、楼中楼、讨论编辑删除、锁帖、收藏与表态 |
-| 站内消息和个人空间 | 给域成员发私信、查会话消息 | 缺删除消息、个人资料和头像维护、个人网盘文件管理、个人收藏子域与退域。MCP 暂存文件只在本次授权内有效 |
+| 新版向量包入库或原题升级 | `vector_import_preview`、`vector_import_status`、`vector_import_diff`、`vector_import_commit` | 预检只暂存。提交前核对冲突、题面差异和跳过行，升级保留原题号及记录 |
+| 筛选适配状态和导出 | `vector_migration`、`vector_migration_export` | 支持 CSV 和待适配材料 ZIP，按权限与筛选范围导出 |
+| 单题材料审计和同步 | `vector_audit`、`vector_index_sync`、`vector_index_status` | 审计记录写入与索引同步均需确认 |
+| 整题重评 | `judge_rejudge_problem` | 预览影响数量、关联比赛及作业。排除自测、生成、取消和挑战记录 |
+| 源码归档 | `contest_code_download`、`homework_code_download` | 结束后申请，支持计分记录和全部提交，单独授权导出源码 |
+| 自动隐藏原题 | `paper_create`、`paper_edit`、`paper_get` 的 `autoHide` | 新启用联动会记录原先公开的题。多场共用时等待最后一场结束。已有原生定时任务沿用旧规则 |
 
-## 建议保留本人或管理员操作
+## P1　题库、班级和教务
 
-- 签发、编辑、撤销令牌，确认或驳回待办，包括批量确认。Agent 可查询自己发起的申请状态。
-- 短信核验、最终激活、账号密码重置、初始密码清单下载、双重认证、绑定外部登录和切换身份。
-- SMS 默认权限、模板绑定、临时授权和撤销，原生角色权限矩阵，向量证据授权及外部编码服务凭据。现有权限工具用于查询或导出。
-- 系统配置、脚本、存储管理和服务运维。
+| 任务 | 工具或新增参数 | 核对事项 |
+| --- | --- | --- |
+| 向量工作台 | `vector_manifest`、`vector_detail`、`vector_asset`、`vector_health`、`vector_projection`、`vector_relations`、`vector_evidence` | 清单、预设、详情、资源、三维坐标、关系图、证据与服务状态，受对应域及证据权限限制 |
+| 向量练习 | `vector_students`、`vector_personal`、`vector_personal_save` | 保存时检查原版本，教师分配仍用 `vector_assign` |
+| 普通 Hydro 题包 | `problem_import`、`problem_archive_download` | 单次最多 500 题，可明确选择公开、保留作者及历史统计。支持按题号批量下载数据和附件 |
+| 班级管理 | `class_bulletin_preview`、`class_pins` | 预览 Markdown，按本人置顶顺序读取授权范围内的班级 |
+| 子域管理 | `domain_settings`、`domain_group`、`domain_role`、`domain_join_settings`、`domain_discussion_init`、`domain_delete` | 仅插件管理员且须有原生管理权限。自定义角色限默认权限以内。按需补建讨论板块。删除空子域要求所有者单独确认和二次验证 |
+| 学生和教师 | `students_search`、`students_filters`、`students_list.school`、`teachers_list.status`、`activation_parse` | 跨域查询与筛选项需全部范围。激活表解析不改变账号，核对无误后可把 `rows` 传给 `activation_enroll` |
+| 成绩报表 | `rating_board_download`、`rating_history_download`、`exam_candidates` | 使用网页导出逻辑，保留匿名规则。候选比赛检查关联班级 |
+| 题解与讨论 | `solution_manage`、`discussion_nodes`、`discussion_browse`、`discussion_create`、`discussion_manage` | 支持题解与评论编辑删除、赞踩、跨板块发帖、楼中楼、锁帖、置顶、加精、收藏和表态 |
 
-## 核对位置
+## P2　本人参赛和个人空间
 
-- 学生管理插件的 `index.ts`、`src/activation-hydro.ts`、`src/exports.ts`、`src/offline-judge/install.ts` 及 `src/mcp/`。
-- 向量题库的 `index.ts`、`src/import-manager.ts`、`public/vector-bank/app.mjs`、`public/vector-bank/import.mjs` 和 `backend/duplicate_check.py`。
-- 当前安装的 Hydro 的 `src/handler/` 下 problem、contest、homework、training、discussion、record、domain、home、manage 等处理器。
+| 任务 | 工具或新增参数 | 核对事项 |
+| --- | --- | --- |
+| 参赛与打印 | `contest_participate`、`contest_print_allocate` | 本人开始计时、订阅、提问、打印、提前结束。赛务人员可领取待打印任务 |
+| 本人在线答题 | `personal_submit`、`personal_challenge` | 练习、比赛、作业、赛后订正，支持引用题、客观题、答案文件和挑战。沿用原站时限、题型与账号要求 |
+| 榜单和离线赛 | `paper_scoreboard.format=png`、`offline_match.language` | 可导出 PNG，在调整目录匹配时可以一并修改语言 |
+| 账户资料与消息 | `profile_get`、`profile_update`、`profile_avatar`、`message_delete` | 本人资料和头像，限删除本人发出的普通私信 |
+| 个人网盘 | `drive_list`、`drive_upload`、`drive_download`、`drive_delete` | 本人网盘需全部范围授权。文件传输另行勾选 |
+| 本人子域 | `domain_favorite`、`domain_leave` | 收藏独立于班级置顶。退出需授权子域高级管理且不能有待交接的管理或教学身份 |
+
+## 本人确认与边界
+
+- 本次新增的写入工具中，只有 `vector_import_preview` 直接生成预检任务。其余新增写入、整包导出和网盘下载都返回待确认申请。原有学生基本资料更新、调课、考勤登记、隐藏草稿创建、文件暂存和离线预览调整沿用原写入授权。
+- 令牌签发、编辑、撤销、审批、密码及初始密码清单、短信验证、登录切换和双重认证由本人通过网页处理。教务授权、原生权限矩阵、向量证据授权、外部编码密钥和系统运维由管理员在网页处理。
+- 原生子域管理与自助加入网页继续受本站插件限制。MCP 可管理原生加入设置，学生入班沿用教务成员入口。未开放删除有提交或关联的题目、开赛后替换试卷或赛制、任意脚本和远程评测配置。批量考勤仍先核对 `attendance_import` 的匹配结果再调用 `course_save`。
+- 原有令牌不会自动获得四个新增模块。同一已授权模块下的新工具会随权限和客户端工具列表刷新生效。查看授权及确认申请请打开 `/sms/agent`。

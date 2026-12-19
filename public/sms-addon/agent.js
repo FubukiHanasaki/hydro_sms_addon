@@ -72,6 +72,10 @@
       maintainers:'维护者',maintainer:'维护者',classIds:'参赛班级',scores:'各题分值',rated:'计入 Rating',archived:'归档',
       recipient:'收件人',action:'操作',message:'消息',pinned:'置顶',changes:'变更',rows:'明细',disabledImmediately:'立即停用',
       trainingId:'训练 ID',dag:'训练节点',requireNids:'先修节点',langs:'允许语言',ioLocked:'IO 已锁定',
+      roleName:'角色名',expectedName:'表格姓名',autoHide:'隐藏原题并在赛后恢复',keepOwner:'保留原作者',keepStats:'保留历史统计',warning:'注意',confirmName:'核对子域名称',
+      action:'操作',context:'提交场景',topic:'主题',activity:'比赛或作业',replyId:'回复编号',tailId:'楼中楼编号',mode:'方式',
+      filename:'文件名',fileId:'文件编号',size:'文件字节数',all:'全部提交',jobId:'任务编号',skip:'跳过',statementChanged:'题面变化',
+      confirmedSkips:'确认跳过的行',related:'关联比赛或作业',subject:'提问题号',lang:'语言',code:'提交内容',group:'用户组',
       homeworkId:'作业 ID',assignedTo:'分配范围',assign:'指定分组（空表示全域）',deadline:'正常截止',endAt:'最终截止',beginAt:'开始时间',
       penalties:'补交计分',afterHours:'逾期小时',percent:'保留分数百分比',files:'附件数',effect:'影响',claimed:'已领取人数',problemCount:'题数',state:'状态',
       domainId:'班级与子域',contestId:'比赛 ID',title:'标题',content:'正文',previousTitle:'原标题',hidden:'隐藏题目',owner:'创建者 UID',pid:'题目 ID',pids:'题目编号',
@@ -80,7 +84,7 @@
       name:'姓名',username:'用户名',gender:'性别',status:'状态',grade:'年级',school:'学校',teacherNo:'工号',campus:'校区',
       joined:'加入班级',kind:'类型',roleOnly:'仅修改身份',uid:'UID',hydroUid:'账号 UID',teacherUid:'任课教师 UID',basic:'基本资料',
       from:'起始日期',to:'结束日期',location:'地点',remark:'备注',slots:'每周时段',weekday:'星期',date:'日期',start:'开始',
-      lessons:'课次预览',count:'课次数',counts:'处理统计',items:'导入明细',selected:'选中',reason:'原因',row:'行号',
+      lessons:'课次预览',count:'数量',counts:'处理统计',items:'导入明细',selected:'选中',reason:'原因',row:'行号',
       batchId:'离线批次',overwrite:'覆盖情况',required:'需要覆盖',targets:'原成绩',previousBatch:'原批次',score:'分数',
       submissions:'提交明细',language:'语言',file:'文件',blank:'空提交',before:'原值',after:'新值',delta:'变化',
       displayName:'显示名',profileName:'档案姓名',enrollmentDate:'入学日期',currentStage:'学习阶段'
@@ -161,13 +165,17 @@
     }
     $('inbox').hidden=!pending.length;
     $('pending').replaceChildren();
-    $('batch').hidden=pending.length<2;
+    const batchable=pending.filter(p=>p.tool!=='domain_delete').length>1;
+    $('batch').hidden=!batchable;
     for(const p of pending){
       const g=grants.find(x=>x._id===p.grant);
       const s=p.summary;
       const detail=[s.domainId,s.title||s.basic?.name,s.overwrite?.required?'将覆盖原有成绩':'',s.published?'将重算 Rating':''].filter(Boolean);
       const item=row(p.title||p.tool,detail.join(' · '),(g?.agent||'已授权客户端')+' · 截止 '+time(p.expiresAt));
-      if(pending.length>1){
+      if(p.tool==='domain_delete'){
+        const link=el('a','前往账号安全完成二次验证');
+        link.href='/home/security';link.target='_blank';link.rel='noopener';item.append(link);
+      }else if(batchable){
         const select=el('input');select.type='checkbox';select.value=p._id;
         select.setAttribute('aria-label','选择 '+p.title);
         item.prepend(select);

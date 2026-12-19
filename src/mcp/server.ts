@@ -1,5 +1,7 @@
 // Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later.
 import { Context, Handler, PRIV, ForbiddenError } from 'hydrooj';
+import { installVisibility } from './visibility';
+import { bindSite,requestInfo } from './site';
 import { transfer } from './files';
 import { SmsError } from '../types';
 import { Access, ensure, origin, type Grant } from './access';
@@ -65,6 +67,7 @@ async function rpc(c:any,registry:Registry,g:Grant){
   }
 }
 export async function installMcp(ctx:Context,access:Access,services:Services){
+  bindSite(access,ctx);installVisibility(ctx,access);
   const registry=createRegistry(access,services),oauth=new OAuth(access);
   await access.init();
   // Dedicated transport runs before Hydro resolves its session. Browser cookies
@@ -87,7 +90,7 @@ export async function installMcp(ctx:Context,access:Access,services:Services){
       if(files){
         ensure(c.is('application/json'),'请使用 JSON 请求',415);
         c.status=200;c.body=await transfer(access,g,c.request.body);
-      }else await rpc(c,registry,g);
+      }else await requestInfo.run({ip:c.ip},()=>rpc(c,registry,g));
     }catch(error){
       let status=error instanceof SmsError?error.status:500;
       let message=error instanceof SmsError?error.message:'服务暂时不可用';
@@ -151,17 +154,19 @@ export async function installMcp(ctx:Context,access:Access,services:Services){
       if(b.action==='create')return access.create(actor,b);
       ensure(b.action==='approveBatch'||typeof b.id==='string','请求 ID 无效');
       if(b.action==='allow'||b.action==='deny')return oauth.decide(actor,b.id,b,this.context.cookies.get(browserCookie()));
+      const decide=(id:string,approve:boolean)=>requestInfo.run({ip:(this.context as any).ip,sudo:b.action==='approve'?(this as any).session.sudo:undefined},()=>registry.decide(actor,id,approve));
       if(b.action==='approveBatch'){
         ensure(Array.isArray(b.ids)&&b.ids.length&&b.ids.length<=30&&b.ids.every((id:unknown)=>typeof id==='string')
           &&new Set(b.ids).size===b.ids.length,'请选择不同的待确认申请');
+        ensure(!await access.pending.findOne({actor,_id:{$in:b.ids},tool:'domain_delete'}),'删除子域需要单独确认');
         const done:string[]=[];
         for(const id of b.ids){
-          try{await registry.decide(actor,id,true);done.push(id);}
+          try{await decide(id,true);done.push(id);}
           catch(e){return {done,failed:id,message:e instanceof SmsError?e.message:'执行失败，请核对进度'};}
         }
         return {done};
       }
-      if(b.action==='approve'||b.action==='reject')return registry.decide(actor,b.id,b.action==='approve');
+      if(b.action==='approve'||b.action==='reject')return decide(b.id,b.action==='approve');
       throw new SmsError(400,'未知操作');
     });}
   }

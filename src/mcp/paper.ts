@@ -1,4 +1,5 @@
 // Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later.
+import { syncVisibility } from './visibility';
 import { randomUUID } from 'node:crypto';
 import { ContestModel as C, PERM, ProblemModel, SettingModel, UserModel } from 'hydrooj';
 import { NameService } from '../names';
@@ -40,6 +41,7 @@ const fields = {
   duration: num('个人限时，小时', 1, 720),
   lockAt: when,
   allowViewCode: flag('允许查看代码'),
+  autoHide: flag('立即隐藏原题，赛后只恢复此前公开的题'),
   allowPrint: flag('允许打印'),
   keepScoreboardHidden: flag('隐藏榜单'),
   visibility: choice('hidden', 'visible', 'until'),
@@ -68,7 +70,11 @@ export function paperTools(a: Access, { exams }: Services) {
     ensure(
       doc &&
         rules.includes(doc.rule) &&
-        has(doc.owner === u || doc.maintainer?.includes(u) ? PERM.PERM_EDIT_CONTEST_SELF : PERM.PERM_EDIT_CONTEST),
+        has(
+          doc.owner === u || doc.maintainer?.includes(u)
+            ? PERM.PERM_EDIT_CONTEST_SELF
+            : PERM.PERM_EDIT_CONTEST,
+        ),
       '比赛不存在或不可编辑',
       403,
     );
@@ -86,7 +92,9 @@ export function paperTools(a: Access, { exams }: Services) {
       creating = !b.contestId;
     if (creating) await native(u, d, PERM.PERM_CREATE_CONTEST);
     const base =
-      b.contestId || b.cloneFrom ? await load(u, { domainId: d, contestId: b.contestId || b.cloneFrom }, g) : null;
+      b.contestId || b.cloneFrom
+        ? await load(u, { domainId: d, contestId: b.contestId || b.cloneFrom }, g)
+        : null;
     const old = base?.doc,
       settings = creating ? await exams.editor(u, d) : base!.settings,
       e: any = settings.exam;
@@ -136,7 +144,15 @@ export function paperTools(a: Access, { exams }: Services) {
       { ...b, visibility: b.visibility ?? (creating ? 'hidden' : settings.visibility) },
       e,
     );
+    const autoHide = b.autoHide ?? (!creating && !!old.autoHide && endAt > new Date());
+    if (autoHide || (!creating && old.autoHide)) {
+      ensure(g.modules.includes('problems'), '原题自动隐藏需要题目管理授权', 403);
+      await native(u, d, PERM.PERM_EDIT_PROBLEM);
+      await a.students.authorization.require(u, 'problems.update', [d]);
+      ensure(!autoHide || endAt > new Date(), '已结束的比赛不能开启自动隐藏');
+    }
     const data: Args = {
+      autoHide,
       title: b.title ?? old?.title,
       content: b.content ?? old?.content,
       rule: b.rule ?? old?.rule ?? 'oi',
@@ -147,7 +163,14 @@ export function paperTools(a: Access, { exams }: Services) {
       assign,
     };
     ensure(data.title && data.content, '请提供标题和比赛说明');
-    for (const k of ['maintainer', 'langs', 'duration', 'allowViewCode', 'allowPrint', 'keepScoreboardHidden']) {
+    for (const k of [
+      'maintainer',
+      'langs',
+      'duration',
+      'allowViewCode',
+      'allowPrint',
+      'keepScoreboardHidden',
+    ]) {
       if (k in b) data[k] = b[k];
       else if (old && k in old && (!creating || k !== 'maintainer')) data[k] = old[k];
     }
@@ -155,7 +178,10 @@ export function paperTools(a: Access, { exams }: Services) {
     if (b.maintainer) for (const id of b.maintainer) ensure(await a.org.joined(d, id), '维护者不是本域成员');
     ensure(!b.langs || b.langs.every((l: string) => Object.hasOwn(SettingModel.langs, l)), '无效语言');
     if (!creating && old.beginAt <= new Date())
-      ensure(!['pids', 'rule', 'scores', 'begin', 'duration'].some((k) => k in b), '开赛后不能替换试卷或赛制');
+      ensure(
+        !['pids', 'rule', 'scores', 'begin', 'duration'].some((k) => k in b),
+        '开赛后不能替换试卷或赛制',
+      );
     const sms: Args = {
       domainId: d,
       classIds,
@@ -181,17 +207,39 @@ export function paperTools(a: Access, { exams }: Services) {
       execute: async () => {
         if (!creating) {
           await exams.save(u, { ...sms, contestId: b.contestId }, async () => {
-            await C.edit(d, old.docId, { ...data, _code: code });
+            await C.edit(d, old.docId, { ...data, _code: code, smsAutoHide: autoHide });
           });
+          if (autoHide || old.autoHide) {
+            const schedule = a.db.collection('schedule');
+            const previous = {
+              type: 'schedule',
+              subType: 'contest',
+              domainId: d,
+              tid: old.docId,
+              operation: 'unhide',
+            };
+            // Legacy native contests have no snapshot of the initial visibility.
+            // Keep their native end-time task when editing an existing contest.
+            if (old.autoHide && !old.smsAutoHide && autoHide && (await schedule.findOne(previous))) {
+              await schedule.updateMany(previous, { $set: { executeAfter: endAt } });
+              for (const pid of pids) await ProblemModel.edit(d, pid, { hidden: true });
+              await C.edit(d, old.docId, { smsAutoHide: false });
+              return { contestId: b.contestId, saved: true };
+            }
+            await schedule.deleteMany(previous);
+            await syncVisibility(a, d, old.docId, autoHide ? pids : []);
+          }
           return { contestId: b.contestId, saved: true };
         }
         // Keep the native contest closed until the SMS visibility rule is installed.
         const id = await C.add(d, data.title, data.content, u, data.rule, beginAt, endAt, pids, false, {
           ...data,
+          smsAutoHide: autoHide,
           _code: randomUUID(),
         });
         try {
           await exams.save(u, { ...sms, contestId: String(id), defaultAttend: false });
+          if (autoHide) await syncVisibility(a, d, id, pids);
           await C.edit(d, id, { _code: code });
           if (defaultAttend) await exams.save(u, { ...sms, contestId: String(id), version: 1 });
         } catch (error) {
@@ -227,6 +275,7 @@ export function paperTools(a: Access, { exams }: Services) {
         keepScoreboardHidden,
       } = t;
       return {
+        autoHide: !!t.autoHide,
         title,
         content,
         rule,
@@ -273,7 +322,10 @@ export function paperTools(a: Access, { exams }: Services) {
         return {
           view: { ...b, title: doc.title, version: settings.exam.version },
           execute: () =>
-            exams.archive(u, b.domainId, b.contestId, { version: settings.exam.version, archived: b.archived }),
+            exams.archive(u, b.domainId, b.contestId, {
+              version: settings.exam.version,
+              archived: b.archived,
+            }),
         };
       },
     ),
@@ -283,10 +335,15 @@ export function paperTools(a: Access, { exams }: Services) {
       {
         contestId,
         items: arr(
-          obj({ pid, name: str('英文名', 64), io: choice('inherit', 'stdio', 'file'), filename: str('文件前缀', 64) }, [
-            'pid',
-            'io',
-          ]),
+          obj(
+            {
+              pid,
+              name: str('英文名', 64),
+              io: choice('inherit', 'stdio', 'file'),
+              filename: str('文件前缀', 64),
+            },
+            ['pid', 'io'],
+          ),
         ),
       },
       ['contestId', 'items'],
@@ -320,7 +377,7 @@ export function paperTools(a: Access, { exams }: Services) {
     paper_scoreboard: read(
       'exams.export',
       '查询或导出管理端实时榜单',
-      { contestId, anonymous: flag('匿名'), page: num('页'), format: choice('csv', 'xlsx', 'svg') },
+      { contestId, anonymous: flag('匿名'), page: num('页'), format: choice('csv', 'xlsx', 'svg', 'png') },
       ['contestId'],
       async (u, b, g) => {
         const { doc: t, settings } = await load(u, b, g);
@@ -360,9 +417,10 @@ export function paperTools(a: Access, { exams }: Services) {
           ...t.pids.map((_: number, i: number) => '第 ' + (i + 1) + ' 题'),
         ];
         if (!b.format) return { headers, rows, total: all.length };
-        if (b.format === 'svg') {
+        if (b.format === 'svg' || b.format === 'png') {
           ensure(rows.length <= 500 && headers.length <= 33, '图片限 500 人、30 题，请选择表格格式');
-          const xml = (v: any) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+          const xml = (v: any) =>
+            String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
           const w = 200 + 96 * (headers.length - 1),
             h = 56 + 36 * (rows.length + 1);
           const svg =
@@ -397,30 +455,49 @@ export function paperTools(a: Access, { exams }: Services) {
               )
               .join('') +
             '</svg>';
+          ensure(g.modules.includes('files'), '需授予文件传输权限', 403);
+          if (b.format === 'png') {
+            ensure(w * h <= 16000000, '图片超过 1600 万像素，请用 SVG 或表格');
+            const { Resvg } = await import('@resvg/resvg-js');
+            const image = new Resvg(svg, {
+              font: { sansSerifFamily: 'Noto Sans CJK SC', defaultFontFamily: 'Noto Sans CJK SC' },
+            });
+            return download(a, g, 'standings.png', image.render().asPng());
+          }
           return download(a, g, 'standings.svg', Buffer.from(svg));
         }
         const file = encodeExport({ name: '比赛榜单', headers, rows }, b.format);
         return download(a, g, file.filename, file.bytes);
       },
     ),
-    paper_tasks: read(edit, '查询气球与打印任务', { contestId, page: num('页') }, ['contestId'], async (u, b, g) => {
-      const { doc: t } = await load(u, b, g),
-        offset = ((b.page || 1) - 1) * 50;
-      await native(u, b.domainId, PERM.PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD);
-      const balloons = await C.getMultiBalloon(b.domainId, t.docId).sort({ _id: -1 }).skip(offset).limit(50).toArray();
-      const prints = await C.getMultiPrintTask(b.domainId, t.docId).skip(offset).limit(50).toArray();
-      return {
-        colors: t.balloon,
-        balloons: balloons.map((v: any) => ({ id: v._id, uid: v.uid, pid: v.pid, sent: v.sent })),
-        prints: prints.map((v: any) => ({
-          id: v.docId,
-          uid: v.owner,
-          title: v.title,
-          status: v.status,
-          content: v.content,
-        })),
-      };
-    }),
+    paper_tasks: read(
+      edit,
+      '查询气球与打印任务',
+      { contestId, page: num('页') },
+      ['contestId'],
+      async (u, b, g) => {
+        const { doc: t } = await load(u, b, g),
+          offset = ((b.page || 1) - 1) * 50;
+        await native(u, b.domainId, PERM.PERM_VIEW_CONTEST_HIDDEN_SCOREBOARD);
+        const balloons = await C.getMultiBalloon(b.domainId, t.docId)
+          .sort({ _id: -1 })
+          .skip(offset)
+          .limit(50)
+          .toArray();
+        const prints = await C.getMultiPrintTask(b.domainId, t.docId).skip(offset).limit(50).toArray();
+        return {
+          colors: t.balloon,
+          balloons: balloons.map((v: any) => ({ id: v._id, uid: v.uid, pid: v.pid, sent: v.sent })),
+          prints: prints.map((v: any) => ({
+            id: v.docId,
+            uid: v.owner,
+            title: v.title,
+            status: v.status,
+            content: v.content,
+          })),
+        };
+      },
+    ),
     paper_task_update: change(
       edit,
       '设置气球颜色、标记送达或更新打印状态',
@@ -459,34 +536,41 @@ export function paperTools(a: Access, { exams }: Services) {
               await C.edit(d, id, {
                 balloon: Object.fromEntries(t.pids.map((pid: number, i: number) => [pid, b.colors[i]])),
               });
-            else if (b.action === 'delivered') await C.updateBalloon(d, id, oid(b.id), { sent: u, sentAt: new Date() });
+            else if (b.action === 'delivered')
+              await C.updateBalloon(d, id, oid(b.id), { sent: u, sentAt: new Date() });
             else await C.updatePrintTask(d, id, oid(b.id), { status: C.PrintTaskStatus[b.action] });
             return { saved: true };
           },
         };
       },
     ),
-    paper_live: read(edit, '查看比赛报名和现场提问', { contestId, page: num('页') }, ['contestId'], async (u, b, g) => {
-      const { doc: t } = await load(u, b, g),
-        d = b.domainId;
-      const participants = await C.getMultiStatus(d, { docId: t.docId, attend: 1 })
-        .project({ _id: 0, uid: 1, attend: 1, startAt: 1, endAt: 1, unrank: 1 })
-        .sort({ uid: 1 })
-        .skip(((b.page || 1) - 1) * 100)
-        .limit(100)
-        .toArray();
-      const questions = await C.getMultiClarification(d, t.docId);
-      return {
-        participants,
-        questions: questions.map((q: any) => ({
-          id: q.docId,
-          owner: q.owner,
-          subject: q.subject,
-          content: q.content,
-          replies: q.reply?.map((r: any) => r.content),
-        })),
-      };
-    }),
+    paper_live: read(
+      edit,
+      '查看比赛报名和现场提问',
+      { contestId, page: num('页') },
+      ['contestId'],
+      async (u, b, g) => {
+        const { doc: t } = await load(u, b, g),
+          d = b.domainId;
+        const participants = await C.getMultiStatus(d, { docId: t.docId, attend: 1 })
+          .project({ _id: 0, uid: 1, attend: 1, startAt: 1, endAt: 1, unrank: 1 })
+          .sort({ uid: 1 })
+          .skip(((b.page || 1) - 1) * 100)
+          .limit(100)
+          .toArray();
+        const questions = await C.getMultiClarification(d, t.docId);
+        return {
+          participants,
+          questions: questions.map((q: any) => ({
+            id: q.docId,
+            owner: q.owner,
+            subject: q.subject,
+            content: q.content,
+            replies: q.reply?.map((r: any) => r.content),
+          })),
+        };
+      },
+    ),
     paper_manage: change(
       edit,
       '管理参赛者、答疑或解榜',

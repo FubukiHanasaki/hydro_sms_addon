@@ -256,13 +256,13 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
         return offline.preview(actor,b.domainId,b.contestId,bytes,undefined,b.language||'auto',b.encoding||'auto',true);
       }},
     offline_match:{area:'offline',title:'调整选手与题目匹配',description:'按预览版本修正 UID、题号和勾选文件，返回新批次。',scope:'domain',permission:'exams.submit',write:true,
-      schema:domain({batchId,revision,mapping},['batchId','revision','mapping']),async run(actor,b,g){
+      schema:domain({batchId,revision,mapping,language:str('语言 ID',64)},['batchId','revision','mapping']),async run(actor,b,g){
         await batch(actor,b,g);
         const m=b.mapping;
         return offline.match(actor,b.domainId,b.batchId,b.revision,{
           people:Object.fromEntries((m.people||[]).map((x:any)=>[x.folder,x.uid])),
           problems:Object.fromEntries((m.problems||[]).map((x:any)=>[x.folder,x.pid])),
-          files:Object.fromEntries((m.files||[]).map((x:any)=>[x.path,x.include]))});
+          files:Object.fromEntries((m.files||[]).map((x:any)=>[x.path,x.include]))},b.language);
       }},
     offline_submit:{area:'offline',title:'正式导入离线成绩',description:'请先核对预览及覆盖范围，正式确认将导入并开始评测。',scope:'domain',permission:'exams.submit',write:true,
       schema:domain({batchId,revision},['batchId','revision']),async preview(actor,b,g){

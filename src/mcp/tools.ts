@@ -1,4 +1,10 @@
 // Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later.
+import { workspace } from './workspace';
+import { domains as domainTools } from './domains';
+import { reportTools } from './reports';
+import { social } from './social';
+import { competition } from './competition';
+import { workspaceVector } from './vector-workspace';
 import type { TeacherService } from '../teachers';
 import type { AcademicService } from '../academic';
 import type { TeachingService } from '../teaching';
@@ -68,8 +74,8 @@ export function createRegistry(access:Access,s:Services){
       schema:domain({uid,version,joined:flag('是否加入'),kind:choice('student','member','teacher'),roleOnly:flag('只修改已有成员的身份')},['uid','version','joined','kind']),
       preview:approval,run:(actor,{domainId,...values})=>org.domainMembership(actor,domainId,values)},
     students_list:{area:'students',title:'查询学生',description:'按班级、姓名或用户名查询学生基本档案，不含联系方式。',scope:'domain',permission:'students.read',
-      schema:domain({q,page,grade:str('年级'),status:choice('在校','休学','离校')}),
-      run:(actor,b)=>students.list(actor,b.q,b.page,b.status,{domainId:b.domainId,grade:b.grade})},
+      schema:domain({q,page,school:str('学校',160),grade:str('年级'),status:choice('在校','休学','离校')}),
+      run:(actor,b)=>students.list(actor,b.q,b.page,b.status,{domainId:b.domainId,grade:b.grade,school:b.school})},
     student_create:{area:'students',title:'新建学生档案',description:'为已有 Hydro 账号创建并绑定档案。需要全局授权。',scope:'global',permission:'students.create',write:true,
       schema:obj({hydroUid:uid,basic},['hydroUid','basic']),preview:approval,async run(actor,b){return trimProfile(await students.create(actor,b));}},
     student_update:{area:'students',title:'修改学生基本资料',description:'按档案 ID 和版本更新。只提交要修改的字段。',scope:'domain',permission:'students.write',write:true,
@@ -92,7 +98,7 @@ export function createRegistry(access:Access,s:Services){
         return {id:p.id,counts:p.counts,selected:p.selected,items:p.items?.map(r=>({row:r.row,kind:r.kind,selected:r.selected,basic:r.basic,reason:r.reason}))};
       },async run(actor,b,g,p){const result=await studentImport.execute(actor,p.id);return {id:p.id,status:result.status,done:result.done};}},
     teachers_list:{area:'teachers',title:'查询教师',description:'查询教师基本信息和任课班级。需要全局授权。',scope:'global',permission:'teachers.read',
-      schema:obj({q,page}),run:(actor,b)=>teachers.list(actor,b.q,'',b.page)},
+      schema:obj({q,page,status:choice('在职','离职','待建档')}),run:(actor,b)=>teachers.list(actor,b.q,b.status,b.page)},
     teacher_create:{area:'teachers',title:'创建教师档案',description:'为已有账号创建教师档案。',scope:'global',permission:'teachers.create',write:true,
       schema:obj({hydroUid:uid,requestId,basic:teacher},['hydroUid','requestId','basic']),preview:approval,
       async run(actor,b){return trimProfile(await teachers.save(actor,{...b,version:0}));}},
@@ -161,6 +167,12 @@ export function createRegistry(access:Access,s:Services){
     ...adminTools(access,s),
     ...communityTools(access),
     ...vectorTools(access),
+    ...workspaceVector(access),
+    ...competition(access,s),
+    ...social(access,s),
+    ...reportTools(access,s),
+    ...domainTools(access),
+    ...workspace(access),
     ...profilesTools(access,s),
     ...transferTools(access),
     ...bankTools(access),
@@ -172,7 +184,7 @@ export function createRegistry(access:Access,s:Services){
     if(name==='homework_settings'||name==='homework_claim')t.modules=['homework'];
     if(t.area==='office'&&name.startsWith('rating_'))t.modules=['rating'];
     if(name==='contest_join')t.modules=['exams'];
-    if(t.schema.required?.includes('fileId')||name.endsWith('_download')||name.endsWith('_attachments')||name.endsWith('_attachment_save')||name==='admin_export')t.modules=['files'];
+    if(t.schema.required?.includes('fileId')||name.endsWith('_download')||name.endsWith('_attachments')||name.endsWith('_attachment_save')||name==='admin_export')t.modules=[...new Set<import('./access').Area>([...(t.modules||[]),'files'])];
   }
   return new Registry(access,tools);
 }

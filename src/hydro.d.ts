@@ -88,7 +88,7 @@ export const ProblemModel: {
   addTestdata:Function;delTestdata:Function;addAdditionalFile:Function;delAdditionalFile:Function;
   renameTestdata:Function;renameAdditionalFile:Function;copy:Function;del:Function; add(domain:string,pid:string,title:string,content:string,owner:number,tags:string[],meta:{hidden:boolean}):Promise<number>; edit(domain:string,pid:number,changes:Record<string,unknown>):Promise<any>; get(domainId:string,pid:number|string, projection?:string[],raw?:boolean):Promise<any> };
 export const PERM: {
-  PERM_CREATE_PROBLEM_SOLUTION:bigint;PERM_REPLY_PROBLEM_SOLUTION:bigint;PERM_CREATE_DISCUSSION:bigint;
+  PERM_EDIT_DOMAIN:bigint;PERM_CREATE_PROBLEM_SOLUTION:bigint;PERM_REPLY_PROBLEM_SOLUTION:bigint;PERM_CREATE_DISCUSSION:bigint;
   PERM_REPLY_DISCUSSION:bigint; PERM_VIEW_DISCUSSION:bigint;
   PERM_READ_PROBLEM_DATA:bigint; PERM_VIEW_TRAINING:bigint; PERM_EDIT_TRAINING:bigint;
   PERM_EDIT_TRAINING_SELF:bigint; PERM_CREATE_TRAINING:bigint;

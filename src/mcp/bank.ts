@@ -1,4 +1,5 @@
 // Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later.
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js';
 import { DomainModel, PERM, ProblemModel as P } from 'hydrooj';
 import { unpackData } from '../offline-judge/archive';
 import { Access, ensure, inScope } from './access';
@@ -135,7 +136,50 @@ export function bankTools(a: Access) {
           p[b.kind === 'testdata' ? 'data' : b.kind]?.some((v: any) => v.name === b.name),
           '文件不存在',
         );
-        return download(a, g, b.name, await stored(['problem', b.domainId, b.pid, b.kind, filename(b.name)].join('/')));
+        return download(
+          a,
+          g,
+          b.name,
+          await stored(['problem', b.domainId, b.pid, b.kind, filename(b.name)].join('/')),
+        );
+      },
+    ),
+    problem_archive_download: change(
+      update,
+      '批量导出题目数据和附件 ZIP',
+      { pids, kind },
+      ['pids'],
+      async (u, b, g) => {
+        const d = b.domainId;
+        ensure(new Set(b.pids).size === b.pids.length, '题号重复');
+        const files: { path: string; size: number; etag?: string }[] = [];
+        for (const id of b.pids) {
+          const p = await editable(a, u, d, id);
+          for (const folder of ['testdata', 'additional_file']) {
+            if (b.kind && folder !== b.kind) continue;
+            for (const item of p[folder === 'testdata' ? 'data' : folder] || []) {
+              files.push({
+                path: id + '/' + folder + '/' + filename(item.name),
+                size: item.size,
+                etag: item.etag,
+              });
+            }
+          }
+        }
+        ensure(
+          files.length && files.length <= 5000 && files.reduce((n, v) => n + v.size, 0) <= 240 * 1024 * 1024,
+          '无文件或超过单包 5000 个文件、240 MiB 限制',
+        );
+        return {
+          view: { ...b, count: files.length },
+          stamp: files,
+          execute: async () => {
+            const zip = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
+            for (const item of files)
+              await zip.add(item.path, new Uint8ArrayReader(await stored('problem/' + d + '/' + item.path)));
+            return download(a, g, 'problem-files.zip', Buffer.from(await zip.close()));
+          },
+        };
       },
     ),
     problem_files: change(
@@ -165,7 +209,9 @@ export function bankTools(a: Access) {
         for (const key of remove) ensure(sizes.delete(filename(key)), '不存在文件 ' + key);
         for (const { from, to } of renames) {
           ensure(
-            sizes.has(filename(from)) && !sizes.has(filename(to)) && (!test || (!config(to) && !config(from))),
+            sizes.has(filename(from)) &&
+              !sizes.has(filename(to)) &&
+              (!test || (!config(to) && !config(from))),
             '请检查重命名，配置文件请直接上传或删除',
           );
           sizes.set(to, sizes.get(from)!);
@@ -281,16 +327,20 @@ export function bankTools(a: Access) {
     ),
     problem_import: change(
       create,
-      '导入 Hydro ZIP 题包为隐藏草稿',
-      { fileId },
+      '批量导入 Hydro ZIP，默认隐藏，管理员可保留作者和历史统计',
+      { fileId, hidden: flag('默认隐藏'), keepOwner: flag('保留作者 UID'), keepStats: flag('保留历史统计') },
       ['fileId'],
-      async (u, { domainId: d, fileId }, g) => {
+      async (u, { domainId: d, fileId, hidden = true, keepOwner = false, keepStats = false }, g) => {
+        if (keepOwner || keepStats) {
+          await a.students.requireAdmin(u);
+          await native(u, d, PERM.PERM_EDIT_PROBLEM);
+        }
         await native(u, d, PERM.PERM_CREATE_PROBLEM);
         await a.students.authorization.require(u, update, [d]);
         const input = await take(a, g, fileId),
           zip = await unpackData(input.data);
         const keys = [...zip.keys()].filter((k) => /(^|\/)problem\.ya?ml$/.test(k));
-        ensure(keys.length && keys.length <= 50, '题包须含 1–50 个含 problem.yaml 的题目目录');
+        ensure(keys.length && keys.length <= 500, '题包须含 1–500 个含 problem.yaml 的题目目录');
         const plans: {
             pid: string;
             title: string;
@@ -300,6 +350,8 @@ export function bankTools(a: Access) {
             attachments: Map<string, Buffer>;
             stats: ReturnType<typeof validateData>;
             difficulty: number;
+            owner: number;
+            counts: Args;
           }[] = [],
           labels = new Set<string>();
         for (const key of keys) {
@@ -327,7 +379,9 @@ export function bankTools(a: Access) {
           );
           const tag = info.tag || [];
           ensure(
-            Array.isArray(tag) && tag.length <= 50 && tag.every((n) => typeof n === 'string' && n.length <= 60),
+            Array.isArray(tag) &&
+              tag.length <= 50 &&
+              tag.every((n) => typeof n === 'string' && n.length <= 60),
             '标签无效',
           );
           const pid = typeof info.pid === 'string' && !/^\d+$/.test(info.pid) ? info.pid : '';
@@ -343,11 +397,28 @@ export function bankTools(a: Access) {
               ['testdata/', data],
               ['additional_file/', attachments],
             ] as const) {
-              if (path.startsWith(root + prefix)) target.set(filename(path.slice(root.length + prefix.length)), value);
+              if (path.startsWith(root + prefix))
+                target.set(filename(path.slice(root.length + prefix.length)), value);
             }
           }
           checkQuota([...data.values(), ...attachments.values()].map((x) => x.length));
+          const owner = keepOwner && info.owner !== undefined ? info.owner : u;
+          if (owner !== u)
+            ensure(
+              Number.isSafeInteger(owner) && owner > 0 && (await a.org.joined(d, owner)),
+              '原作者必须是本域成员',
+            );
+          const counts: Args = keepStats ? { nSubmit: info.nSubmit ?? 0, nAccept: info.nAccept ?? 0 } : {};
+          if (keepStats)
+            ensure(
+              [counts.nSubmit, counts.nAccept].every(
+                (n) => Number.isSafeInteger(n) && n >= 0 && n <= 2147483647,
+              ) && counts.nAccept <= counts.nSubmit,
+              '历史统计无效',
+            );
           plans.push({
+            owner,
+            counts,
             pid,
             title: info.title,
             tag,
@@ -362,8 +433,12 @@ export function bankTools(a: Access) {
           view: {
             file: input.name,
             sha256: input.hash,
-            hidden: true,
+            hidden,
+            keepOwner,
+            keepStats,
             problems: plans.map((p) => ({
+              owner: p.owner,
+              ...p.counts,
               label: p.pid,
               title: p.title,
               stats: p.stats,
@@ -374,13 +449,15 @@ export function bankTools(a: Access) {
             const added: number[] = [];
             try {
               for (const p of plans) {
-                const id = await P.add(d, p.pid, p.title, p.content, u, p.tag, { hidden: true });
+                const id = await P.add(d, p.pid, p.title, p.content, p.owner, p.tag, { hidden: true });
                 added.push(id);
+                if (keepStats) await P.edit(d, id, p.counts);
                 if (Number.isInteger(p.difficulty) && p.difficulty >= 0 && p.difficulty <= 10)
                   await P.edit(d, id, { difficulty: p.difficulty });
                 await putFiles(u, d, id, p.data, true);
                 await putFiles(u, d, id, p.attachments, false);
               }
+              if (!hidden) for (const id of added) await P.edit(d, id, { hidden: false });
             } catch (e) {
               for (const id of added.reverse()) await P.del(d, id);
               throw e;
@@ -397,7 +474,10 @@ export function bankTools(a: Access) {
       ['pids'],
       async (u, { domainId: d, pids: ids }) => {
         const docs = await Promise.all(ids.map((id: number) => editable(a, u, d, id, false)));
-        ensure(new Set(ids).size === ids.length && docs.every((p) => p.hidden), '仅允许删除隐藏题目且题号不能重复');
+        ensure(
+          new Set(ids).size === ids.length && docs.every((p) => p.hidden),
+          '仅允许删除隐藏题目且题号不能重复',
+        );
         ensure(
           !(await a.db.collection('record').findOne({ domainId: d, pid: { $in: ids } })) &&
             !(await a.db.collection('document').findOne({

@@ -39,7 +39,7 @@ export function communityTools(a: Access) {
     uid: r.owner,
     content: r.content,
     vote: r.vote,
-    replies: r.reply?.map((v: any) => ({ uid: v.owner, content: v.content })),
+    replies: r.reply?.map((v: any) => ({ id:v._id, uid: v.owner, content: v.content })),
   });
   return {
     problem_stats: read(permission, '查看题目提交统计与本人收藏状态', { pid }, ['pid'], async (u, b) => {

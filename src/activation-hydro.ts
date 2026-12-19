@@ -115,9 +115,7 @@ export async function installActivation(ctx:Context,students:StudentService,rati
    const b=object(h.context.request.body);let data;
    if(b.action==='configure')data=await activation.configure(h.user._id,{enabled:b.enabled});
    else if(b.action==='parse'){
-    const parsed=await parseTableFile(b.file),mapping=inferImportHeaders(parsed.headers,{uid:['UID','Hydro UID','HydroUID','账号 UID'],name:['姓名','学生姓名']}).mapping;
-    if(mapping.uid===undefined)throw new SmsError(400,'请提供无歧义的 Hydro UID 列');
-    const rows=parsed.rows.map(row=>{if(row.errors.length)throw new SmsError(400,`第 ${row.row} 行含公式或错误`);return{uid:row.values[mapping.uid!],...(mapping.name!==undefined?{name:row.values[mapping.name]}:{})};});data={rows,preview:await activation.poolPreview(h.user._id,rows)};
+    data=await activationTable(activation,h.user._id,b.file);
    }else if(b.action==='enroll')data=await activation.enroll(h.user._id,{rows:b.rows,confirmDisable:b.confirmDisable});
    else if(b.action==='retry'){await activation.resume(text(b.id,40,'接管任务'));data={resumed:true};}
    else throw new SmsError(400,'操作无效');h.response.body={data};
@@ -131,4 +129,10 @@ export async function installActivation(ctx:Context,students:StudentService,rati
  let running=false;const recover=async()=>{if(running)return;running=true;try{await activation.recover();}finally{running=false;}};
  c.on('app/started',recover);ctx.effect(()=>{const timer=setInterval(()=>void recover().catch(()=>console.error('[sms-activation] recovery needs administrator')),15000);timer.unref();return()=>clearInterval(timer);});
  return activation;
+}
+
+export async function activationTable(activation:ActivationService,actor:number,file:unknown){
+    const parsed=await parseTableFile(file),mapping=inferImportHeaders(parsed.headers,{uid:['UID','Hydro UID','HydroUID','账号 UID'],name:['姓名','学生姓名']}).mapping;
+    if(mapping.uid===undefined)throw new SmsError(400,'请提供无歧义的 Hydro UID 列');
+    const rows=parsed.rows.map(row=>{if(row.errors.length)throw new SmsError(400,`第 ${row.row} 行含公式或错误`);return{uid:row.values[mapping.uid!],...(mapping.name!==undefined?{name:row.values[mapping.name]}:{})};});return {rows,preview:await activation.poolPreview(actor,rows)};
 }

@@ -10,6 +10,7 @@ import type { StudentService } from '../service';
 import type { OrganizationService } from '../organization';
 
 export const modules = {
+  vectorImport:'向量包与索引管理',codeExport:'整包导出提交源码',domainAdmin:'子域高级管理',workspace:'个人资料与网盘',
   personal:'本人练习与报名',privateProfiles:'档案联系方式与内部备注',vector:'向量题库',files:'文件传输',bank:'配题与数据',judge:'验题与重评',paper:'组卷与赛务',training:'训练计划',
   office:'批量教务',administration:'账号与审计',community:'交流与发布',
   students:'学生档案', classes:'班级与子域', teachers:'教师档案', schedules:'排课管理',
@@ -54,7 +55,7 @@ export class Access {
       this.grants.createIndex({codeUntil:1},{expireAfterSeconds:0}),
       ...['accessHash','refreshHash','codeHash'].map(field=>this.grants.createIndex({[field]:1},{unique:true,sparse:true})),
       this.pending.createIndex({actor:1,state:1}),this.events.createIndex({actor:1,at:-1}),
-      ...['pending','requests','clients','limits','used_refresh','files','chunks'].map(name=>this.db.collection('sms_mcp_'+name).createIndex({expiresAt:1},{expireAfterSeconds:0})),
+      ...['vector_jobs','pending','requests','clients','limits','used_refresh','files','chunks'].map(name=>this.db.collection('sms_mcp_'+name).createIndex({expiresAt:1},{expireAfterSeconds:0})),
     ]);
   }
   private async accountStamp(actor:number){
