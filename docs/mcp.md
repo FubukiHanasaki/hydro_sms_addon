@@ -30,10 +30,13 @@ OAuth 连接可调整模块、班级范围，或将写入权限改为只读。�
 | 教务报表 | `academic_report` | — | — |
 | 作业管理 | `homework_list`、`homework_detail`、`homework_groups`、`homework_progress` | — | `homework_create`、`homework_update`、`homework_delete` |
 | 原生比赛与评测记录 | `hydro_contests`、`hydro_contest`、`hydro_records` | — | — |
+| 向量题库 | `vector_search`、`vector_neighbors`、`vector_compare`、`vector_training`、`vector_plan`、`vector_duplicate_status`、`vector_duplicate_check` | — | `vector_assign` |
 | 题目管理 | `problems_list`、`hydro_problem` | `problem_create` 创建隐藏草稿 | `problem_edit` |
 | 模拟赛 | `exams_list`、`exam_standings` | — | `exam_create`、`exam_attendance`、`exam_delete` |
 | 离线评测 | `offline_history`、`offline_results` | `offline_preview`、`offline_match` | `offline_submit` |
 | Rating | `rating_board`、`rating_history` | — | `rating_review` |
+
+查重需要主域出题权限。默认只核对原文，语义模式会将本次题面和可选题解发送到站点配置的外部编码服务。详见[查重参数和示例](mcp-workflows.md#向量题库查重)及[网页操作覆盖情况](mcp-coverage.md)。
 
 收到 `state=pending` 说明尚未执行。本人在授权页核对操作明细，在 10 分钟内选择「确认执行」或「驳回」。确认时再次检查权限和业务状态。原客户端可用 `agent_status` 传入 `requestId` 获取处理状态及成功后的编号。若显示过期或未知，请先在对应页面核对结果，避免重复操作。撤销授权可阻止后续调用，已提交的评测任务仍会继续。
 

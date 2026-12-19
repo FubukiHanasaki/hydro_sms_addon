@@ -11,12 +11,36 @@ FubukiHanasaki · Hydro SMS 0.3.0
 | 任务 | 建议勾选的模块 | 常用工具 |
 | --- | --- | --- |
 | 配题、验题和组卷 | 题目管理、配题与数据、文件传输、验题与重评、组卷与赛务、模拟赛 | problem_search、problem_import、problem_files、judge_trial、paper_create |
+| 题面查重 | 向量题库，上传文件时另加文件传输 | vector_duplicate_check、vector_duplicate_status |
 | 训练与作业 | 训练计划、作业管理、批量教务、文件传输 | training_save、training_progress、homework_create、homework_settings |
 | 学生、课表、班级表格 | 批量教务、文件传输，按需加学生档案、班级与子域、课程与考勤、排课管理 | student_import、schedule_import、class_member_import、attendance_import |
 | 公开成绩与教务报表 | 批量教务、教务报表、文件传输，按需加 Rating 或组卷与赛务 | standings_download、report_download、report_global_download、rating_import |
 | 离线代码 | 离线评测、文件传输，设置题名或 IO 时加组卷与赛务 | offline_preview、offline_match、offline_submit、offline_recover、paper_io |
 | 账号与档案 | 账号与审计，确需访问联系信息时另选档案联系方式与内部备注 | accounts_list、account_status、account_permissions、student_binding |
 | 个人与交流 | 本人练习与报名、交流与发布，报名和领取另选模拟赛或作业管理 | practice_submit、contest_join、homework_claim、solution_publish、discussion_publish |
+
+## 向量题库查重
+
+同时更新学生管理插件和向量题库插件。主域 `system` 需启用 `nativeSource`，后端需支持网页查重。授权勾选「向量题库」并包含主域，账号需要主域 Hydro 上传题目权限和 SMS `problems.create`。直接提交文本只需只读令牌。若用文件，另授「文件传输」并允许上传。修改授权后重新获取 `tools/list`。
+
+1. 调用 `vector_duplicate_status`，传入 `{"domainId":"system"}`。`semantic` 表示是否已配置编码服务，不保证此刻可连通。
+2. 调用 `vector_duplicate_check`。默认只在站点内比对题面原文。以下示例仅传工具参数。
+
+```json
+{"domainId":"system","statement":"给定两个整数，求它们的和。"}
+```
+
+3. 确认可以将本次输入发送到站点配置的外部编码服务后，设置 `semantic=true`。省略 `solution` 只比较题意，附上题解可同时比较解法。编码服务异常时返回错误，原文查重仍可单独使用。
+
+```json
+{"domainId":"system","statement":"给定两个整数，求它们的和。","semantic":true,"solution":"读入两个整数并输出它们的和。"}
+```
+
+4. 可用 `file_stage` 或 `file_upload` 暂存 UTF-8 的 .md、.markdown、.txt 文件，将同一授权的文件编号分别填入 `statementFileId` 和 `solutionFileId`。每段内容在文本与文件中选一种，题面必填。每文件最多 128 KiB，每段最多 32,000 个 UTF-16 代码单元。MCP 按账号每分钟最多查重 12 次。
+
+范围为授权覆盖的已建索引原生域中带题意向量的新版题，含隐藏题的匹配摘要。仅勾选主域就只查主域。结果中的 `count` 是参与比对的题目总数，`domains` 是有候选题的域数，`exact` 是原文一致的总数。`items` 最多 10 条，原文一致优先。原文会统一换行并处理 BOM，保留其他空白。没有可查题目时 `count=0`，不能据此判定题目原创。
+
+`semantic` 和 `combined` 表示本次实际执行的模式。每项的 `statement`、`solution` 是相似度分值，未计算时为 null。`score` 在有解法分时按题意 75%、解法 25% 计算，否则采用题意分。相似度供人工判断。查重不会导入、修改或合并题目。打开返回的站内链接仍需原生访问权限。
 
 ## 文件上传和下载
 

@@ -36,7 +36,7 @@ export function domain(fields:Args={},required:string[]=[]){
 export type Run=(actor:number,args:Args,g:Grant,approval?:any)=>Promise<any>;
 export interface Tool {
   area:Area; title:string; description:string; permission:string; schema:Schema;
-  scope:'domain'|'global'|'list'; modules?:Area[]; available?:()=>boolean; requiresAny?:string[]; write?:boolean; preview?:Run; reject?:Run; run:Run;
+  scope:'domain'|'global'|'list'; modules?:Area[]; available?:()=>boolean; openWorld?:boolean; requiresAny?:string[]; write?:boolean; preview?:Run; reject?:Run; run:Run;
 }
 // Business services return their own approval tickets and version digests.
 function publicSummary(tool:string,summary:Args){
@@ -70,10 +70,12 @@ export class Registry {
     const {scopes}=await this.access.students.authorization.dependencyScopes(g.actor,undefined,Date.now(),codes);
     const items=candidates.map(([name,t])=>{
       const scope=scopes[t.permission];
+      const domains:string[]|undefined=t.schema.properties.domainId?.enum;
+      if(domains && !domains.some(id=>inScope(g,id)&&(scope===null||scope.includes(id))))return null;
       const covers=(code:string)=>scopes[code]===null||scopes[code].some(id=>inScope(g,id)&&(scope===null||scope.includes(id)));
       if(t.scope==='global'?scope!==null:!covers(t.permission)||t.requiresAny&&!t.requiresAny.some(covers))return null;
       return {name,title:t.title,description:t.description+(t.preview?' 生成待确认操作，需本人在 OJ 的 Agent 授权页确认。':''),
-        inputSchema:t.schema,annotations:{readOnlyHint:!t.write,destructiveHint:!!t.preview,openWorldHint:false}};
+        inputSchema:t.schema,annotations:{readOnlyHint:!t.write,destructiveHint:!!t.preview,openWorldHint:!!t.openWorld}};
     });
     return items.filter(Boolean);
   }

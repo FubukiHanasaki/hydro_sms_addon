@@ -216,7 +216,7 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
           .sort({docId:-1}).skip(((b.page||1)-1)*30).limit(30).toArray();
         return {problems:list.map(({docId,pid,...rest})=>({pid:docId,label:pid,...rest}))};
       }},
-    problem_create:{area:'problems',title:'创建题目草稿',description:'创建隐藏的题面草稿，测试数据请在题目管理页面配置。',scope:'domain',permission:'problems.create',write:true,
+    problem_create:{area:'problems',title:'创建题目草稿',description:'创建隐藏的题面草稿。用 problem_files 上传测试数据和配置，再用 problem_data 核对。',scope:'domain',permission:'problems.create',write:true,
       schema:domain({title,content,tags:arr(str('标签',40),20)},['title','content']),
       async run(actor,b){await native(actor,b.domainId,PERM.PERM_CREATE_PROBLEM);
         return {pid:await ProblemModel.add(b.domainId,'',text(b.title,100,'标题'),text(b.content,50000,'正文'),actor,b.tags||[],{hidden:true})};}},
@@ -251,7 +251,7 @@ export function contestTools(a:Access,{exams,rating}:Services):Record<string,Too
         ensure(!!b.zipBase64!==!!b.fileId,'请提供一个代码包');
         if(b.fileId)return offline.preview(actor,b.domainId,b.contestId,(await take(a,g,b.fileId,10*1024*1024)).data,undefined,b.language||'auto',b.encoding||'auto',true);
         const bytes=Buffer.from(b.zipBase64,'base64');
-        ensure(bytes.length<=5*1024*1024,'ZIP 超过 5 MiB，请从比赛页面上传');
+        ensure(bytes.length<=5*1024*1024,'ZIP 超过 5 MiB，请改用 fileId 上传，最多 10 MiB');
         ensure(bytes.toString('base64')===b.zipBase64,'ZIP 编码错误');
         return offline.preview(actor,b.domainId,b.contestId,bytes,undefined,b.language||'auto',b.encoding||'auto',true);
       }},
