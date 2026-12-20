@@ -276,6 +276,12 @@ npm run check
 | 导入中断或显示部分完成 | 从导入/批次记录打开原批次继续，先核对逐行结果 |
 | Rating 尚未更新 | 在模拟赛管理完成历史 Rated 初始化；比赛结束并评测完成后，由插件管理员核验并发布 Rating |
 
+## 可选维护工具
+
+- [班级成员查询索引](docs/membership-index.md) 可加速按学员查询班级和学员筛选。新环境先检查已有索引，再按文档执行一次迁移。拉取代码不会自动修改数据库。
+- [个人主页图片预览插件](addons/bcf-profile-preview/README.md) 独立构建和注册。源码位于 `addons/bcf-profile-preview`，不随教务插件加载，也不包含在教务插件的 npm 发布包内。已有独立部署的站点应沿用原注册目录，避免重复启用。
+  从仓库根目录运行 `node --test addons/bcf-profile-preview/test.cjs` 可验证插件行为。部署前请核对构建脚本及验收脚本中的 Hydro 路径、文件存储路径和站点域名。预览、清单、签名链接和站点配置只保留在部署环境。
+
 ## 详细文档
 
 - [学生批量导入](docs/student-import.md)
