@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later.
- * Port of sms_system/handlers/rating_core.py. Keep formulas and order unchanged.
+ * Port of sms_system/handlers/rating_core.py. Legacy snapshots retain the original gain limit.
  */
 export const DIFFICULTIES = ['入门', 'CSP-J', 'CSP-S', 'NOIP', '省选/NOI'] as const;
 export type Difficulty = typeof DIFFICULTIES[number];
@@ -125,7 +125,7 @@ function performance(participants: Participant[], idx: number) {
         return [p.uid, { placement: round(clamp(1 + blended * .12, .45, 1.25), 4), estimated: round(clamp(.6 * target + .4 * clamp(middle + blended * Math.max(1, hi - lo) / 2.8, lo, hi), lo, hi), 2) }];
     }));
 }
-export function calculateContest(input: readonly Participant[], states: ReadonlyMap<number, RatingState>, difficulty: Difficulty, penalty = false): RatingChange[] {
+export function calculateContest(input: readonly Participant[], states: ReadonlyMap<number, RatingState>, difficulty: Difficulty, penalty = false, gainAtCap: 0 | 1 = 1): RatingChange[] {
     const participants = input.filter(p => !p.absent).map(p => ({ ...p }));
     if (!participants.length)
         return [];
@@ -149,17 +149,24 @@ export function calculateContest(input: readonly Participant[], states: Readonly
     return participants.map(p => {
         const before = old.get(p.uid)!, count = states.get(p.uid)?.contests ?? 0, base = deltas.get(p.uid)! + inc2, mismatch = idx - tierIndex(before);
         // Difficulty mismatch, placement fit, gap pull, early-contest damping and caps.
+        // Above the cap, calculate the earned gain before limiting it. The
+        // lower-tier multiplier would otherwise discard it before the cap.
+        const atCap = gainAtCap === 1 && before >= cap;
         let factor = 1;
         if (mismatch > 0)
             factor = base > 0 ? Math.min(2.8, 1 + .45 * mismatch) : Math.max(.12, 1 - .32 * mismatch);
         else if (mismatch < 0)
-            factor = base > 0 ? 0 : Math.min(2.2, 1 + .32 * Math.abs(mismatch));
+            factor = base > 0 ? (atCap ? 1 : 0) : Math.min(2.2, 1 + .32 * Math.abs(mismatch));
         const profile = profiles.get(p.uid)!, gap = profile.estimated - before, abs = Math.abs(gap), gain = (.008 + Math.min(.025, abs / 1500 * .025)) / Math.sqrt(Math.max(1, count + 1)), maxStep = round(8 + Math.min(24, abs * .02));
         const pull = clamp(Math.trunc(gap * gain), -maxStep, maxStep), placement = Math.trunc(Math.trunc(base * factor) * profile.placement);
         let delta = Math.trunc((placement + pull) * (EARLY[Math.max(0, count)] ?? 1));
-        if (mismatch < 0 && delta > 0)
-            delta = 0;
-        const after = round(Math.max(0, delta > 0 ? Math.min(before + delta, cap) : before + delta), 2), actual = Math.trunc(after - before);
+        if (delta > 0) {
+            if (atCap) delta = Math.min(delta, 1);
+            else if (mismatch < 0) delta = 0;
+            else delta = Math.min(delta, cap - before);
+        }
+        const after = round(Math.max(0, before + delta), 2);
+        const actual = atCap && delta === 1 ? 1 : Math.trunc(after - before);
         const result = { uid: p.uid, before, after, delta: actual, rank: p.rank!, participants: n, factor: base === 0 ? (actual === 0 ? 1 : 0) : round(actual / base, 4), contests: count + 1 };
         return result;
     });

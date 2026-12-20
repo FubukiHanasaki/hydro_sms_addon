@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
 import { examHidden, visibilitySettings, visibilityLabel, type VisibilitySettings } from './exam-visibility';
-import { captureNative, restoreNative } from './exam-native';
+import { captureNative, restoreNative, UNSETTLED_RECORD_STATUSES } from './exam-native';
 import { randomUUID } from 'node:crypto';
 import { ObjectId, type Db } from 'mongodb';
 import { StudentService } from './service';
@@ -105,7 +105,7 @@ export class ExamService {
   const e=await this.model(actor,domain,id,'exams.export'),c=await this.native(actor,e);
   if(+new Date(c.endAt)>Date.now())throw new SmsError(409,'比赛结束后才能生成正式榜单');
   const offline=await this.db.collection('offline_judge_contests').findOne({_id:e._id as any});
-  if(offline&&offline.state!=='complete'||await this.db.collection('record').findOne({domainId:e.domainId,contest:new ObjectId(e.contestId),status:{$in:[0,8,9,20,21,22]}}))throw new SmsError(409,'正式代码尚未完成评测，请完成后生成榜单');
+  if(offline&&offline.state!=='complete'||await this.db.collection('record').findOne({domainId:e.domainId,contest:new ObjectId(e.contestId),status:{$in:UNSETTLED_RECORD_STATUSES}}))throw new SmsError(409,'正式代码尚未完成评测，请完成后生成榜单');
   if(!this.host.standings)throw new SmsError(503,'比赛成绩适配器不可用');
   const head=await this.rating.head(),config=await this.db.collection('sms_rating_contests').findOne({_id:e._id as any});
   const published=await this.rating.sources.findOne({generation:head.generation,key:`contest:${e._id}`});

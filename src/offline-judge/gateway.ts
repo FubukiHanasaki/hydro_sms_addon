@@ -204,7 +204,12 @@ export class HydroGateway implements Gateway {
         return { status: r.offlineSuperseded.status ?? r.status, score: r.offlineSuperseded.score ?? r.score, terminal: true, queued: false };
       }
       const journal = journals.get(`${row.uid}:${id}`);
-      const terminal = !!r.judgeAt && [1, 2, 3, 4, 5, 6, 7, 11].includes(r.status)
+      // A score can be canceled before the first judge callback (no judgeAt).
+      // Wait for Hydro to remove the task and update the official journal.
+      const settled = r.status === STATUS.STATUS_CANCELED
+        ? !queued.has(id) && r.score === 0
+        : !!r.judgeAt && [1, 2, 3, 4, 5, 6, 7, 11].includes(r.status);
+      const terminal = settled
         && journal?.status === r.status && journal?.score === r.score;
       return { status: r.status, score: r.score, queued: queued.has(id), terminal };
     });

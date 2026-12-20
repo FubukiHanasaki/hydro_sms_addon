@@ -1,8 +1,9 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
 import { ObjectId } from 'mongodb';
-import { Context, ContestModel, PERM, ForbiddenError } from 'hydrooj';
+import { Context, ContestModel, PERM, ForbiddenError, STATUS } from 'hydrooj';
 import { RatingService, ContestGateway } from './rating';
 import { OrganizationService } from './organization';
+import { UNSETTLED_RECORD_STATUSES } from './exam-native';
 import { SmsError } from './types';
 export function hydroContestGateway(ctx: Context): ContestGateway {
     return { async snapshot(domainId, contestId, difficulty) {
@@ -16,8 +17,11 @@ export function hydroContestGateway(ctx: Context): ContestGateway {
                 return null;
             if (new Date(tdoc.endAt).getTime() > Date.now())
                 return null;
-            if (await ctx.db.db.collection('record').findOne({ domainId, contest: tid, status: { $in: [0, 8, 9, 20, 21, 22] } }))
+            if (await ctx.db.db.collection('record').findOne({ domainId, contest: tid, status: { $in: UNSETTLED_RECORD_STATUSES } }))
                 throw new SmsError(409, '比赛仍有待评测或需要重测的正式提交');
+            const canceledSubmissions = await ctx.db.db.collection('record').countDocuments({
+                domainId, contest: tid, status: STATUS.STATUS_CANCELED,
+            });
             const rule = ContestModel.RULES[tdoc.rule];
             if (!rule || !['oi', 'ioi', 'strictioi', 'acm'].includes(tdoc.rule))
                 throw new SmsError(400, '此赛制暂不支持 Rating');
@@ -31,7 +35,7 @@ export function hydroContestGateway(ctx: Context): ContestGateway {
                 number,
                 any
             ]) => ({ uid: s.uid, score: tdoc.rule === 'acm' ? Number(s.accept ?? 0) : Number(s.score ?? 0), scoreRate: tdoc.pids.length ? (tdoc.rule === 'acm' ? Number(s.accept ?? 0) / tdoc.pids.length * 100 : Number(s.score ?? 0) / fullScore * 100) : 0, rank: Number(rank), duration: tdoc.rule === 'acm' ? Number(s.time ?? 0) : null }));
-            return { key: `contest:${domainId}:${contestId}`, kind: 'contest', at: new Date(tdoc.endAt).toISOString(), domainId, contestId, title: tdoc.title, difficulty, penalty: tdoc.rule === 'acm', participants };
+            return { key: `contest:${domainId}:${contestId}`, kind: 'contest', at: new Date(tdoc.endAt).toISOString(), domainId, contestId, title: tdoc.title, difficulty, penalty: tdoc.rule === 'acm', participants, canceledSubmissions };
         } };
 }
 export function installRating(ctx: Context, rating: RatingService, organization: OrganizationService) {

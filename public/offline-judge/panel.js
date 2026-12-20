@@ -13,7 +13,7 @@
   const labels = {preview:'待确认',confirming:'正在确认',queued:'等待导入',running:'正在导入',interrupted:'导入中断',attention:'需要检查',judging:'正在评测',complete:'评测完成',cancelled:'已取消',expired:'已过期'};
   const shortStatus = {0:'WAIT',1:'AC',2:'WA',3:'TLE',4:'MLE',5:'OLE',6:'RE',7:'CE',8:'SE',9:'IGN',10:'ERR',11:'HK',20:'RUN',21:'COMP',22:'WAIT',30:'IGN',31:'FE'};
   const fullStatus = {0:'Waiting',1:'Accepted',2:'Wrong Answer',3:'Time Limit Exceeded',4:'Memory Limit Exceeded',5:'Output Limit Exceeded',6:'Runtime Error',7:'Compile Error',8:'System Error',9:'Cancelled',10:'Unknown Error',11:'Hacked',20:'Running',21:'Compiling',22:'Fetched',30:'Ignored',31:'Format Error'};
-  const statuses = {0:'等待评测',1:'通过',2:'答案错误',3:'超时',4:'内存超限',5:'输出超限',6:'运行错误',7:'编译错误',8:'系统错误，需重测',9:'已取消，需重测',10:'其他错误',11:'被 Hack',20:'正在评测',21:'正在编译',22:'已领取任务',30:'已忽略',31:'格式错误'};
+  const statuses = {0:'等待评测',1:'通过',2:'答案错误',3:'超时',4:'内存超限',5:'输出超限',6:'运行错误',7:'编译错误',8:'系统错误，需重测',9:'已取消成绩',10:'其他错误',11:'被 Hack',20:'正在评测',21:'正在编译',22:'已领取任务',30:'已忽略',31:'格式错误'};
   const activeStates = ['queued','running','judging','confirming'];
   const node = (tag, text, cls) => {
     const n = document.createElement(tag);
@@ -25,7 +25,7 @@
   const time = t => new Date(t).toLocaleString('zh-CN', {hour12:false});
   const language = id => competition.languages.find(l => l.id === id)?.name || id || '—';
   const selected = r => r.file ? selections.get(r.file) !== false : !r.excluded;
-  const abnormal = r => selected(r) && (r.errors.length || [8,9,10,30,31].includes(r.result?.status));
+  const abnormal = r => selected(r) && (r.errors.length || [8,10,30,31].includes(r.result?.status));
   const scoreKey = r => r.uid + ':' + r.pid;
   let competition, batch, timer, busy = false, pollSequence = 0, dirty = false;
   let view = 'matrix', languages = new Map();
@@ -199,7 +199,7 @@
       if (blank) tips.push('有 ' + blank + ' 项空白提交，将记 0 分，不进入评测队列。');
       if (!batch.canMatch && (errors || batch.needsMatch)) tips.push('请联系上传者调整匹配。');
       guidance = tips.join(' ');
-    } else if (errors) guidance = '有 ' + errors + ' 项评测异常，请筛选「异常」并打开评测记录核对。系统错误或取消的提交需要重测。';
+    } else if (errors) guidance = '有 ' + errors + ' 项评测异常，请筛选「异常」并打开评测记录核对。系统错误的提交需要重测。';
     else if (pending) guidance = '已登记 ' + registered + ' / ' + submitted.length + ' 项，已处理 ' + dispatched + ' 项。关闭窗口后仍会继续导入。';
     else if (batch.state === 'judging') guidance = '评测进度自动更新。关闭窗口后仍会继续，可从比赛详情页返回查看。';
     else if (batch.state === 'expired') guidance = '预览已过期，请重新选择代码包。';
@@ -282,12 +282,12 @@
     if (row.blank) return '空白提交';
     if (!row.result) return '等待导入';
     if (row.result.status === 0) return row.state === 'registered' ? '等待投递' : '排队中';
-    if (!row.result.terminal && [1,2,3,4,5,6,7,11].includes(row.result.status)) return '同步成绩中';
+    if (!row.result.terminal && [1,2,3,4,5,6,7,9,11].includes(row.result.status)) return '同步成绩中';
     return statuses[row.result.status] || '等待评测';
   }
   function statusBadge(row) {
     const id = row.result?.status;
-    const syncing = !row.result?.terminal && [1,2,3,4,5,6,7,11].includes(id);
+    const syncing = !row.result?.terminal && [1,2,3,4,5,6,7,9,11].includes(id);
     const code = row.blank ? '空白' : syncing ? 'SYNC' : shortStatus[id] || (row.result ? 'ERR' : 'WAIT');
     const label = [!row.blank && !syncing && fullStatus[id],verdict(row)].filter(Boolean).join(' · ');
     const badge = node('span',code,'oj-verdict');

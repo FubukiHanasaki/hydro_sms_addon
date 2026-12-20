@@ -27,6 +27,7 @@
   footer.append(button('编辑比赛',()=>{if(!/^[a-f\d]{24}$/i.test(pick.value))throw Error('请选择比赛');location.assign(`/d/${encodeURIComponent(domain.value)}/contest/${pick.value}/edit`);},'primary rounded button'));
  }
  async function review(domain,id){const p=await api(`/${encodeURIComponent(domain)}/${id}/review`,{});const {d,content,footer}=dialog('核验成绩：'+p.title);content.append(el('p',`${p.enabled?'Rated：核验后更新 Rating':'Unrated：核验后移除该比赛的 Rating 贡献'} · ${p.difficulty} · ${p.participants.length} 人`));
+  if(p.canceledSubmissions)content.append(el('p',`有 ${p.canceledSubmissions} 条提交已取消成绩，以下分数和名次以 Hydro 官方榜单为准。`,'sms-secondary'));
   const wrap=el('div',undefined,'sms-table-scroll sms-exam-preview'),table=el('table',undefined,'sms-bulk-table sms-rating-preview'),head=el('tr');
   for(const h of ['选手','名次','正式成绩','得分率',p.enabled?'赛前 Rating':'当前 Rating',p.enabled?'赛后 Rating':'撤销后 Rating','涨跌','称号'])head.append(el('th',h));table.append(head);
   const participants=new Map(p.participants.map(r=>[r.uid,r]));

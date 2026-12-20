@@ -1,6 +1,9 @@
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
 import { ObjectId, type Db } from 'mongodb';
 import { createHash } from 'node:crypto';
+// Waiting, system error, judging, compiling, fetched. A canceled score (9)
+// is final and Hydro has already applied the contest's scoring rule to it.
+export const UNSETTLED_RECORD_STATUSES = [0, 8, 20, 21, 22];
 // Only contest configuration belongs here. Identity, ownership, attendance and
 // submission/status data remain owned by Hydro and are never restored from a form.
 export const CONTEST_FIELDS = ['title','content','rule','beginAt','endAt','pids','rated','duration',

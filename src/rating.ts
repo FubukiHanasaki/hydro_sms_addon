@@ -1,7 +1,7 @@
 import { syncNativeRated } from './exam-native';
 import { NameService } from './names';
 /* Copyright (C) 2026 FubukiHanasaki. AGPL-3.0-or-later. */
-import { RatingEngine, legacySmsRatingEngine } from './rating-engine';
+import { RatingEngine, smsRatingEngine } from './rating-engine';
 import { randomUUID, createHash } from 'node:crypto';
 import { Db } from 'mongodb';
 import { StudentService } from './service';
@@ -21,6 +21,9 @@ export interface RatingSource {
     difficulty?: Difficulty;
     penalty?: boolean;
     participants?: Participant[];
+    canceledSubmissions?: number;
+    // Missing on snapshots published before the one-point rule.
+    gainAtCap?: 0 | 1;
     review?: { id: string; by: number; at: string; hash: string; configVersion: number; resultVersion?: number };
 }
 interface Head {
@@ -84,7 +87,7 @@ export function recordTime(value: unknown) {
     return result.toISOString();
 }
 export class RatingService {
-    constructor(private db: Db, private students: StudentService, private gateway?: ContestGateway, private invalidate: () => void = () => { }, private engine: RatingEngine = legacySmsRatingEngine) { }
+    constructor(private db: Db, private students: StudentService, private gateway?: ContestGateway, private invalidate: () => void = () => { }, private engine: RatingEngine = smsRatingEngine) { }
     get heads() { return this.db.collection<Head>('sms_rating_head'); }
     get sources() { return this.db.collection<StoredSource>('sms_rating_sources'); }
     get summaries() { return this.db.collection<Summary>('sms_rating_summaries'); }
@@ -107,7 +110,7 @@ export class RatingService {
                 changes.push({ _id: `${generation}:${s.key}`, generation, uid: s.uid!, source: s.key, kind: 'import', at: s.at, title: '历史导入', before, after: s.rating!, delta: round(s.rating! - before, 2), rank: null, participants: null });
             }
             else {
-                for (const c of this.engine.calculate(s.participants ?? [], states, s.difficulty!, !!s.penalty)) {
+                for (const c of this.engine.calculate(s.participants ?? [], states, s.difficulty!, !!s.penalty, s.gainAtCap ?? 0)) {
                     states.set(c.uid, { rating: c.after, contests: c.contests });
                     changes.push({ _id: `${generation}:${s.key}:${c.uid}`, generation, uid: c.uid, source: s.key, kind: 'contest', at: s.at, title: s.title || '比赛', difficulty: s.difficulty, before: c.before, after: c.after, delta: c.delta, rank: c.rank, participants: c.participants, factor: c.factor });
                 }
@@ -246,6 +249,11 @@ export class RatingService {
             return old;
         });
     }
+    private async reviewSnapshot(domainId: string, contestId: string, difficulty: Difficulty) {
+        if (!this.gateway) throw new SmsError(503, '比赛数据适配器不可用');
+        const snapshot = await this.gateway.snapshot(domainId, contestId, difficulty);
+        return snapshot && { ...snapshot, gainAtCap: 1 as const };
+    }
     async reviewPreview(actor: number, domainId: string, contestId: string) {
         if (!/^[a-f\d]{24}$/i.test(contestId)) throw new SmsError(400, '比赛 ID 无效');
         await this.students.authorization.requireAdmin(actor);
@@ -254,8 +262,7 @@ export class RatingService {
         if (!config) throw new SmsError(404, '请先设置比赛难度与 Rated 状态');
         const doc = await this.db.collection('document').findOne({ domainId, docType: 30, docId: (await import('mongodb')).ObjectId.createFromHexString(contestId) });
         if (!doc || !doc.endAt || +new Date(doc.endAt) > Date.now()) throw new SmsError(409, '比赛结束后才能核验');
-        if (!this.gateway) throw new SmsError(503, '比赛数据适配器不可用');
-        const snapshot = await this.gateway.snapshot(domainId, contestId, config.difficulty);
+        const snapshot = await this.reviewSnapshot(domainId, contestId, config.difficulty);
         if (!snapshot) throw new SmsError(409, '比赛结果尚未就绪');
         const head = await this.head(); const id = randomUUID();
         const hash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
@@ -281,7 +288,7 @@ export class RatingService {
         });
         if ((await this.head()).revision !== head.revision) throw new SmsError(409, 'Rating 已更新，请重新预览');
         await this.db.collection('sms_rating_reviews').insertOne({ _id: id as any, actor, domainId, contestId, version: config.version ?? 0, revision: head.revision, enabled: config.enabled, engine: this.engine.id, resultVersion: config.resultVersion ?? 0, hash, state: 'preview', expiresAt: new Date(Date.now() + 900000) });
-        return { id, revision: head.revision, enabled: config.enabled, title: snapshot.title, difficulty: snapshot.difficulty, at: snapshot.at, participants: snapshot.participants ?? [], predictions, expiresIn: 900 };
+        return { id, revision: head.revision, enabled: config.enabled, title: snapshot.title, difficulty: snapshot.difficulty, at: snapshot.at, participants: snapshot.participants ?? [], canceledSubmissions: snapshot.canceledSubmissions ?? 0, predictions, expiresIn: 900 };
     }
     async reviewConfirm(actor: number, reviewId: string) {
         await this.students.authorization.requireAdmin(actor);
@@ -296,7 +303,7 @@ export class RatingService {
             if (await this.db.collection('sms_exam_deletions').findOne({_id:`${preview.domainId}:${preview.contestId}` as any})) throw new SmsError(409,'比赛已删除或正在删除');
             const config = await this.db.collection('sms_rating_contests').findOne({ _id: `${preview.domainId}:${preview.contestId}` as any });
             if (!config || (config.version ?? 0) !== preview.version || config.enabled !== preview.enabled || (config.resultVersion ?? 0) !== (preview.resultVersion ?? 0)) throw new SmsError(409, '比赛设置已变化，请重新核验');
-            const fresh = await this.gateway!.snapshot(preview.domainId, preview.contestId, config.difficulty);
+            const fresh = await this.reviewSnapshot(preview.domainId, preview.contestId, config.difficulty);
             const hash = createHash('sha256').update(JSON.stringify(fresh)).digest('hex');
             if (!fresh || hash !== preview.hash) throw new SmsError(409, '正式成绩已变化，请重新核验');
             const rest = old.filter(s => s.key !== fresh.key);
