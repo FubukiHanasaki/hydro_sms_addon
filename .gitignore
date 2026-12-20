@@ -1,0 +1,6 @@
+build/
+tool/
+*.webp
+*.log
+node_modules/
+.env
